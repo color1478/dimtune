@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DimTune 스튜디오</title>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/assets/viz.css">
+<link rel="stylesheet" href="/assets/studio.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ── 상단 바 ─────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="brand">DimTune</div>
+  </header>
+
+  <!-- ── 좌열: A 모델 입력 + C 설정 평가 ─────────────────────────────── -->
+  <div class="col leftcol">
+
+    <section class="panel" id="panelA">
+      <h2 class="ph">모델 입력 <span class="ptag">A</span></h2>
+
+      <div class="step">
+        <div class="lbl">데이터</div>
+        <div class="controls" role="group" aria-label="데이터 소스">
+          <button class="seg" data-src="builtin" aria-pressed="true">준비된 데이터셋</button>
+          <button class="seg" data-src="upload" aria-pressed="false">내 CSV</button>
+        </div>
+        <div id="src-builtin">
+          <select id="ds-select" aria-label="데이터셋"></select>
+        </div>
+        <div id="src-upload" hidden>
+          <input type="file" id="csv" accept=".csv,text/csv">
+          <input type="text" id="label-col" placeholder="라벨 컬럼 (없으면 비움)">
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="lbl">의도 (프롬프트)</div>
+        <input type="text" id="intent" placeholder="예: 군집이 잘 보이게 해줘">
+        <div class="chips" id="intent-examples"></div>
+        <details id="w-details">
+          <summary>지표 가중치 w 직접 조절</summary>
+          <div id="sliders"></div>
+          <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
+        </details>
+      </div>
+
+      <div class="step">
+        <div class="lbl">비교 범위</div>
+        <div class="checks" id="method-checks"></div>
+        <div class="row2">
+          <label class="inline">기법당
+            <select id="per-method">
+              <option value="2">2개</option>
+              <option value="4" selected>4개</option>
+              <option value="6">6개</option>
+              <option value="8">8개</option>
+            </select>
+          </label>
+          <label class="inline" id="policy-wrap" hidden>
+            <input type="checkbox" id="use-policy" checked>
+            <span><b>RL 예측</b></span>
+          </label>
+        </div>
+      </div>
+
+      <button class="primary" id="run">분석 실행 <span id="run-count"></span></button>
+      <div class="runstatus">
+        <div class="progress" id="progress" hidden>
+          <div class="bar"><i id="bar-fill"></i></div>
+          <span id="progress-text"></span>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <details class="step" id="expert">
+        <summary>차원축소 파라미터 조정</summary>
+        <label class="inline">기법 <select id="ex-method"></select></label>
+        <div id="ex-params"></div>
+        <button class="secondary" id="ex-run">이 설정 평가해서 추가</button>
+      </details>
+    </section>
+
+    <section class="panel" id="panelC">
+      <h2 class="ph">설정 평가 <span class="ptag">C</span>
+        <button class="link ph-act" id="c-reset" hidden>필터 해제</button>
+      </h2>
+      <div id="c-axes"><p class="hint">드래그하면 그 범위만 남습니다</p></div>
+    </section>
+  </div>
+
+  <!-- ── 가운데: B 차원 축소 결과 + 후보 스트립 ──────────────────────── -->
+  <main class="col centercol">
+    <section class="panel" id="panelB">
+      <h2 class="ph">차원 축소 결과 <span class="ptag">B</span>
+        <span class="controls tabs" role="group" aria-label="보기 전환">
+          <button class="seg" data-view="main" aria-pressed="true">기본 보기</button>
+          <button class="seg" data-view="core" aria-pressed="false">핵심–주변</button>
+        </span>
+        <span class="controls" id="color-modes"></span>
+        <label class="ph-opt" id="corecut-wrap" hidden>주변부 기준
+          <input type="range" id="core-cut" min="0" max="1" step="0.01" value="0.5">
+          <output id="core-cut-v">0.50</output>
+        </label>
+      </h2>
+
+      <div class="empty" id="empty">
+        <p>왼쪽 <b>A</b>에서 데이터와 의도를 고르고 <b>분석 실행</b></p>
+      </div>
+
+      <div class="figbox" id="figbox" hidden>
+        <div id="plot-main" class="plot"></div>
+        <div id="plot-core" class="plot" hidden></div>
+        <p class="figcap" id="fig-cap"></p>
+        <div class="recbar" id="recbar" hidden></div>
+      </div>
+
+      <div class="strip" id="strip" hidden>
+        <div class="strip-head">
+          <span class="strip-title">후보 설정</span>
+          <span class="b-legend" id="b-legend"></span>
+        </div>
+        <div id="thumbs"></div>
+        <div id="traj" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── 우열: D 로컬 탐색 ───────────────────────────────────────────── -->
+  <aside class="col rightcol" id="panelD">
+    <section class="panel">
+      <h2 class="ph">로컬 탐색 <span class="ptag">D</span></h2>
+
+      <h3 class="sh">결과 상세 <span class="ptag sm">D1</span>
+        <button class="link ph-act" id="d1-clear" hidden>비우기</button></h3>
+      <div id="d1"><p class="hint">＋담기로 설정을 담으세요</p></div>
+
+      <h3 class="sh">설정 매트릭스 <span class="ptag sm">D2</span></h3>
+      <div id="d2"></div>
+
+      <h3 class="sh">파라미터 분포 <span class="ptag sm">D3</span>
+        <select id="d3-param" class="sh-sel"></select></h3>
+      <div id="d3"></div>
+    </section>
+  </aside>
+
+</div>
+
+<!-- 자세히 보기 오버레이: 군집 설명 · 모델 비교 · 데이터 분석 전체 스택 -->
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-card">
+    <header class="overlay-head">
+      <b id="overlay-title">자세히 보기</b>
+      <span class="hint" id="overlay-sub"></span>
+      <button class="secondary" id="overlay-close">닫기 ✕</button>
+    </header>
+    <div class="overlay-body viz-root" id="overlay-body"></div>
+  </div>
+</div>
+
+<script src="/assets/viz.js"></script>
+<script src="/assets/studio.js"></script>
+</body>
+</html>

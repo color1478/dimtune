@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dimtune"
+version = "0.1.0"
+description = "RL-based automatic tuning of dimensionality reduction for non-experts"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "scikit-learn>=1.3",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+full = ["umap-learn>=0.5", "torch>=2.0", "optuna>=3.0"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "anthropic>=0.34"]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
