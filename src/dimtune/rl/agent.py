@@ -51,7 +51,10 @@ class DiscreteCQLAgent:
         if not _HAS_TORCH:
             raise ImportError("DiscreteCQLAgent requires torch: pip install torch")
         torch.manual_seed(seed)
+        self.state_dim = state_dim
         self.n_actions = n_actions
+        self.hidden = hidden
+        self.meta: dict = {}
         self.alpha = alpha
         self.gamma = gamma
         self.tau = tau
@@ -75,9 +78,8 @@ class DiscreteCQLAgent:
         return np.argsort(-self.q_values(state))
 
     def q_values(self, state: np.ndarray) -> np.ndarray:
-        """Q(s, ·) for one state. Q(s, STAY) at step_frac=1 reads as the
-        policy's value of *ending on this config* — the studio uses it to
-        rank candidate configs by predicted user preference."""
+        """Q(s, ·) for one state. The studio ranks candidate configs by the
+        state value V(s) = max_a Q(s, a) of standing on each of them."""
         with torch.no_grad():
             s = torch.as_tensor(state, dtype=torch.float32, device=self.device)
             return self.q(s.unsqueeze(0)).squeeze(0).cpu().numpy()
@@ -138,10 +140,44 @@ class DiscreteCQLAgent:
                 logs.append({"step": i + 1, **info})
         return logs
 
-    def save(self, path: str) -> None:
-        torch.save(self.q.state_dict(), path)
+    def save(self, path: str, meta: dict | None = None) -> None:
+        """Checkpoint = weights + the shapes and env settings they were trained
+        under, so a v1 policy (22-dim state, 8 actions) fails loudly against the
+        v2 env instead of producing garbage Q values."""
+        torch.save({
+            "format": 2,
+            "state_dict": self.q.state_dict(),
+            "state_dim": self.state_dim,
+            "n_actions": self.n_actions,
+            "hidden": self.hidden,
+            "meta": meta or {},
+        }, path)
+
+    @staticmethod
+    def read_checkpoint(path: str) -> dict:
+        ckpt = torch.load(path, map_location="cpu", weights_only=False)
+        if not (isinstance(ckpt, dict) and ckpt.get("format") == 2):
+            raise ValueError(
+                f"{path}: v1 checkpoint (bare state_dict) — incompatible with the v2 "
+                "state/action space. Retrain with scripts/train_cql.py.")
+        return ckpt
+
+    @classmethod
+    def from_checkpoint(cls, path: str, device: str = "cpu") -> "DiscreteCQLAgent":
+        ckpt = cls.read_checkpoint(path)
+        agent = cls(ckpt["state_dim"], ckpt["n_actions"], hidden=ckpt["hidden"], device=device)
+        agent.q.load_state_dict(ckpt["state_dict"])
+        agent.q_target.load_state_dict(ckpt["state_dict"])
+        agent.meta = ckpt["meta"]
+        return agent
 
     def load(self, path: str) -> None:
-        state = torch.load(path, map_location=self.device)
-        self.q.load_state_dict(state)
-        self.q_target.load_state_dict(state)
+        ckpt = self.read_checkpoint(path)
+        if (ckpt["state_dim"], ckpt["n_actions"]) != (self.state_dim, self.n_actions):
+            raise ValueError(
+                f"{path}: trained for state_dim={ckpt['state_dim']}, "
+                f"n_actions={ckpt['n_actions']}; this agent has "
+                f"{self.state_dim}/{self.n_actions}. Retrain the policy.")
+        self.q.load_state_dict(ckpt["state_dict"])
+        self.q_target.load_state_dict(ckpt["state_dict"])
+        self.meta = ckpt["meta"]

@@ -36,7 +36,7 @@ def test_studio_page_and_assets(client):
 def test_catalog_shape(client):
     cat = client.get("/api/catalog").json()
     assert "wine" in cat["builtin"]
-    assert {"pca", "umap", "tsne"} == set(cat["search_space"])
+    assert {"pca", "umap", "tsne", "pacmap"} == set(cat["search_space"])
     assert cat["tokens"]["metric_labels"]["knn_accuracy"]
     # every method has a default that is a point on its own grid
     for m, params in cat["defaults"].items():
@@ -140,32 +140,67 @@ def test_csv_needs_two_numeric_columns(client):
     assert r.status_code == 400
 
 
-def test_recommend_without_a_policy(client, session):
+@pytest.fixture()
+def no_policy(tmp_path, monkeypatch):
+    monkeypatch.setattr(apimod, "POLICY_PATH", tmp_path / "missing.pt")
+    monkeypatch.setattr(apimod, "_AGENT", None)
+
+
+@pytest.fixture()
+def v2_policy(tmp_path, monkeypatch):
+    """An untrained but v2-shaped checkpoint: the endpoint contract does not
+    depend on what the policy learned, and this keeps the test fast and
+    independent of whatever sits in the project's models/."""
+    from dimtune.rl.agent import DiscreteCQLAgent
+
+    p = tmp_path / "cql_policy.pt"
+    DiscreteCQLAgent(apimod.STATE_DIM, apimod.ACTIONS, seed=0).save(
+        str(p), meta={"interaction": True})
+    monkeypatch.setattr(apimod, "POLICY_PATH", p)
+    monkeypatch.setattr(apimod, "_AGENT", None)
+    return p
+
+
+def test_recommend_without_a_policy(client, session, no_policy):
     """No checkpoint is a 400 the studio can fall back from, not a 500."""
-    if apimod.POLICY_PATH.exists():
-        pytest.skip("a trained policy is present")
+    r = client.post("/api/recommend", json={"session_id": session["session_id"]})
+    assert r.status_code == 400
+    r = client.post("/api/policy", json={"session_id": session["session_id"]})
+    assert r.status_code == 400
+    assert client.get("/api/catalog").json()["policy_available"] is False
+
+
+def test_v1_checkpoint_is_refused(client, session, tmp_path, monkeypatch):
+    """A v1 checkpoint (bare state_dict, 22-dim state) must not be half-loaded."""
+    import torch
+    from dimtune.rl.agent import QNet
+
+    p = tmp_path / "v1.pt"
+    torch.save(QNet(22, 8).state_dict(), p)
+    monkeypatch.setattr(apimod, "POLICY_PATH", p)
+    monkeypatch.setattr(apimod, "_AGENT", None)
+    assert client.get("/api/catalog").json()["policy_available"] is False
     r = client.post("/api/recommend", json={"session_id": session["session_id"]})
     assert r.status_code == 400
 
 
-def test_policy_endpoint(client, session):
+def test_policy_endpoint(client, session, v2_policy):
     """The RL-prediction contract the browser panel is written against."""
     sid = session["session_id"]
+    assert client.get("/api/catalog").json()["policy_available"] is True
     body = {"session_id": sid, "weights": {}, "steps": 3,
             "configs": [{"method": "pca", "params": {}},
                         {"method": "umap", "params": {"n_neighbors": 5, "min_dist": 0}}]}
     r = client.post("/api/policy", json=body)
-    if not apimod.POLICY_PATH.exists():
-        assert r.status_code == 400          # no checkpoint -> fall back, not a 500
-        return
+    assert r.status_code == 200
     out = r.json()
-    assert set(out) == {"predicted", "trajectory", "converged", "scores"}
-    assert out["trajectory"][0]["method"] == "pca"        # episodes start from PCA
-    assert out["predicted"]["method"] in {"pca", "umap", "tsne"}
-    # The walk never revisits a config: action_mask() forbids STAY while any
-    # move exists, so a policy standing on its preferred config is forced to
-    # move and would otherwise ping-pong between two neighbours for the whole
-    # budget. The rollout stops at the first revisit and says so.
+    assert {"predicted", "trajectory", "converged", "committed", "scores"} <= set(out)
+    assert out["mode"] == "rl" and out["bo_history"] == []
+    assert out["trajectory"][0]["method"] == "pca"        # product path starts from PCA
+    assert out["predicted"]["method"] in apimod.SEARCH_SPACES
+    assert 1 <= len(out["trajectory"]) <= 4               # start + at most `steps` moves
+    # The walk never revisits a config: it ends on COMMIT (v2) or, as a display
+    # safeguard, at the first revisit.
     visited = [(t["method"], json.dumps(t["params"], sort_keys=True))
                for t in out["trajectory"]]
     assert len(visited) == len(set(visited))
@@ -175,3 +210,19 @@ def test_policy_endpoint(client, session):
     # scored params come back snapped onto the grid
     umap_score = next(s for s in out["scores"] if s["method"] == "umap")
     assert umap_score["params"]["min_dist"] == 0.0
+
+
+def test_policy_endpoint_hybrid_mode(client, session, v2_policy):
+    """mode=hybrid: RL walk -> BO warm-start, `budget` evaluations in total."""
+    pytest.importorskip("optuna")
+    r = client.post("/api/policy", json={"session_id": session["session_id"], "steps": 1,
+                                         "mode": "hybrid", "budget": 3})
+    assert r.status_code == 200
+    out = r.json()
+    assert out["mode"] == "hybrid"
+    assert len(out["trajectory"]) + len(out["bo_history"]) == 3
+    best = max([t["reward"] for t in out["trajectory"]] +
+               [h["reward"] for h in out["bo_history"]])
+    assert out["predicted"]["reward"] == pytest.approx(best)
+    assert client.post("/api/policy", json={"session_id": session["session_id"],
+                                            "mode": "bogus"}).status_code == 400

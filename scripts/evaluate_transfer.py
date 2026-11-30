@@ -21,8 +21,7 @@ from dimtune.cache import EmbeddingCache
 from dimtune.data import load_dataset
 from dimtune.metrics.quality import METRIC_NAMES
 from dimtune.rl.agent import DiscreteCQLAgent
-from dimtune.rl.env import ACTIONS, GridTuningEnv
-from dimtune.rl.state import STATE_DIM
+from dimtune.rl.rollout import rl_rollout
 
 
 def _running_max(values: list[float]) -> list[float]:
@@ -30,20 +29,10 @@ def _running_max(values: list[float]) -> list[float]:
 
 
 def rl_search(ds, weights, cache, policy_path: str, budget: int) -> dict:
-    agent = DiscreteCQLAgent(STATE_DIM, ACTIONS)
-    agent.load(policy_path)
-    env = GridTuningEnv(ds, weights, cache, horizon=budget)
-    s = env.reset()
-    curve = [float(env.best_R)]          # the reset evaluation is step 1 of the budget
-    done = False
-    while not done:
-        s, _, done, info = env.step(agent.act(s, env.action_mask()))
-        curve.append(float(info["best_R"]))
-    return {
-        "best_reward": info["best_R"],
-        "best_config": info["best"],
-        "curve": curve[:budget],
-    }
+    agent = DiscreteCQLAgent.from_checkpoint(policy_path)
+    out = rl_rollout(agent, ds, weights, cache, budget)   # PCA start = product path
+    return {"best_reward": out["best_reward"], "best_config": out["best_config"],
+            "curve": out["curve"], "committed": out["committed"]}
 
 
 def main() -> None:

@@ -15,6 +15,8 @@ Studio endpoints (JSON, consumed by assets/studio.js)
     POST /api/evaluate     one config -> metrics, reward, thumbnail
     POST /api/explain      one config -> scatter + cluster explanations
     POST /api/recommend    let the trained CQL policy pick a config
+    POST /api/policy       RL prediction: walk, predicted config, preference
+                           scores (mode="hybrid": RL warm-start -> BO)
 
 The studio evaluates configs one at a time so the page can show progress and
 let the user pivot between candidates without recomputing the whole run.
@@ -42,7 +44,8 @@ from dimtune.dr.methods import SEARCH_SPACES
 from dimtune.intent import RuleBasedExtractor, normalize_weights
 from dimtune.metrics import weighted_reward
 from dimtune.metrics.quality import METRIC_NAMES
-from dimtune.rl.env import ACTIONS, GridTuningEnv, default_params
+from dimtune.rl.env import ACTIONS, default_params
+from dimtune.rl.rollout import hybrid_search, rl_rollout
 from dimtune.rl.state import STATE_DIM, build_state, meta_features
 from dimtune.viz import (
     ASSETS,
@@ -75,14 +78,27 @@ SESSIONS: "OrderedDict[str, dict]" = OrderedDict()
 
 
 def get_agent():
+    """The trained policy, or None when there is none (or it predates the v2
+    state/action space — a v1 checkpoint is refused, never half-loaded)."""
     global _AGENT
-    if _AGENT is None:
+    if _AGENT is None and POLICY_PATH.exists():
         from dimtune.rl.agent import DiscreteCQLAgent
 
-        _AGENT = DiscreteCQLAgent(STATE_DIM, ACTIONS)
-        if POLICY_PATH.exists():
-            _AGENT.load(str(POLICY_PATH))
+        try:
+            agent = DiscreteCQLAgent.from_checkpoint(str(POLICY_PATH))
+        except ValueError:
+            return None
+        if (agent.state_dim, agent.n_actions) == (STATE_DIM, ACTIONS):
+            _AGENT = agent
     return _AGENT
+
+
+def _require_agent():
+    agent = get_agent()
+    if agent is None:
+        raise HTTPException(400, "학습된 v2 정책이 없습니다 (models/cql_policy.pt). "
+                                 "scripts/train_cql.py 를 먼저 실행하세요.")
+    return agent
 
 
 # ---------------------------------------------------------------------------
@@ -113,15 +129,17 @@ def _dataset_from_csv(raw: bytes, filename: str, label_column: str) -> Dataset:
 
 
 def _tune(ds: Dataset, weights: dict, steps: int) -> tuple[str, dict, float]:
-    """Run the policy over the grid; returns its best (method, params, reward)."""
-    env = GridTuningEnv(ds, weights, CACHE, horizon=steps)
+    """The policy's pick (method, params, reward). Without a trained policy,
+    falls back to the best per-method default — the G2 manual baseline."""
     agent = get_agent()
-    s = env.reset()
-    done = False
-    while not done:
-        s, _, done, info = env.step(agent.act(s, env.action_mask()))
-    method, params = info["best"]
-    return method, dict(params), float(info["best_R"])
+    if agent is None:
+        scored = [(m, default_params(m),
+                   weighted_reward(CACHE.metrics_or_compute(ds, m, default_params(m)), weights))
+                  for m in SEARCH_SPACES]
+        return max(scored, key=lambda t: t[2])
+    out = rl_rollout(agent, ds, weights, CACHE, budget=max(1, steps))
+    method, params = out["best_config"]
+    return method, dict(params), out["best_reward"]
 
 
 @app.post("/analyze")
@@ -201,7 +219,7 @@ def catalog() -> dict:
         "defaults": {m: default_params(m) for m in SEARCH_SPACES},
         "metrics": METRIC_NAMES,
         "tokens": render_tokens(),
-        "policy_available": POLICY_PATH.exists(),
+        "policy_available": get_agent() is not None,
     }
 
 
@@ -342,9 +360,7 @@ class RecommendRequest(BaseModel):
 @app.post("/api/recommend")
 def recommend(req: RecommendRequest) -> dict:
     """Let the trained CQL policy walk the grid and report its pick."""
-    if not POLICY_PATH.exists():
-        raise HTTPException(400, "학습된 정책이 없습니다 (models/cql_policy.pt). "
-                                 "scripts/train_cql.py 를 먼저 실행하세요.")
+    _require_agent()
     sess = _session(req.session_id)
     method, params, reward = _tune(sess["dataset"], normalize_weights(req.weights), req.steps)
     return {"method": method, "params": params, "reward": reward}
@@ -355,6 +371,8 @@ class PolicyRequest(BaseModel):
     weights: dict[str, float] = {}
     steps: int = 8
     configs: list[dict[str, Any]] = []   # candidates to score: [{method, params}]
+    mode: str = "rl"                     # "rl" | "hybrid" (RL warm-start -> BO)
+    budget: int = 12                     # hybrid only: total evaluations
 
 
 @app.post("/api/policy")
@@ -366,63 +384,62 @@ def policy(req: PolicyRequest) -> dict:
         for the given intent weights — its guess at what the user wants;
       - `trajectory`: every config it visited on the way (the walk is what
         makes the prediction explainable — the browser draws it as a path);
-      - `scores`: the learned state value V(s) = max_a Q(s, a) of *being at*
-        each supplied candidate — the policy's preference over configs the
-        user is already comparing.
+      - `scores`: per supplied candidate, the policy's estimate of how close
+        that config is to the best reachable one (higher = preferred).
+
+    The walk ends when the policy COMMITs (v2: STAY is a real action), or, as
+    a display safeguard, on the first revisit. `mode="hybrid"` continues with
+    Optuna TPE seeded by the walk's best configs for `budget` evaluations in
+    total — on a user upload every evaluation is a real DR run, so it is
+    opt-in (the studio keeps the fast RL-only default).
     """
-    if not POLICY_PATH.exists():
-        raise HTTPException(400, "학습된 정책이 없습니다 (models/cql_policy.pt). "
-                                 "scripts/train_cql.py 를 먼저 실행하세요.")
+    if req.mode not in ("rl", "hybrid"):
+        raise HTTPException(400, f"알 수 없는 mode: {req.mode}")
+    agent = _require_agent()
     sess = _session(req.session_id)
     ds = sess["dataset"]
     weights = normalize_weights(req.weights)
-    agent = get_agent()
 
-    # --- rollout: the policy's grid walk, recorded step by step ------------
-    # Stop as soon as the walk revisits a config it has already seen. The env
-    # masks out STAY whenever any config-changing action exists (see
-    # GridTuningEnv.action_mask), so a policy that is already standing on its
-    # preferred config is *forced* to keep moving and ends up oscillating
-    # between two neighbours — on wine it ping-pongs perplexity 30<->50 for
-    # the whole budget. The first revisit is where it has converged; the
-    # chips after it are noise, so the path we hand the browser ends there.
-    env = GridTuningEnv(ds, weights, CACHE, horizon=max(1, min(req.steps, 30)))
-    s = env.reset()
-    trajectory = [{"method": env.method, "params": dict(env.params), "reward": float(env.R)}]
-    seen = {(env.method, json.dumps(env.params, sort_keys=True))}
-    converged = False
-    done = False
-    while not done:
-        s, _, done, info = env.step(agent.act(s, env.action_mask()))
-        key = (env.method, json.dumps(env.params, sort_keys=True))
-        if key in seen:
-            converged = True
-            break
-        seen.add(key)
-        trajectory.append({"method": env.method, "params": dict(env.params),
-                           "reward": float(env.R)})
-    best_method, best_params = info["best"]
+    steps = max(1, min(req.steps, 30))
+    if req.mode == "hybrid":
+        out = hybrid_search(agent, ds, weights, CACHE, budget=max(2, min(req.budget, 40)),
+                            rl_steps=steps)
+        walk, bo_history = out["rl"], out["bo_history"]
+    else:
+        out = walk = rl_rollout(agent, ds, weights, CACHE, budget=steps + 1,
+                                stop_on_revisit=True)
+        bo_history = []
+    trajectory = [{"method": m, "params": dict(p), "reward": r} for m, p, r in walk["visited"]]
+    best_method, best_params = out["best_config"]
 
     # --- preference scores over the candidate set --------------------------
+    # v2 Q values are *future improvement* of the normalized best-so-far score
+    # minus evaluation cost, so V(s) = max_a Q(s, a) at a fresh state on a
+    # config estimates the gap to the best reachable config. 1 - V reads as the
+    # policy's estimate of that config's normalized quality: higher = preferred.
     if "phi" not in sess:
         sess["phi"] = meta_features(ds.X, ds.y)
     phi = sess["phi"]
+    interaction = agent.meta.get("interaction", True)
     scores = []
     for cfg in req.configs:
         method = cfg.get("method")
         if method not in SEARCH_SPACES:
             continue
         params = _snap_params(method, cfg.get("params") or {})
-        rec = CACHE.get_or_compute(ds, method, params)
-        r = weighted_reward(rec["metrics"], weights)
-        state = build_state(phi, weights, method, params, r, 1.0)
-        q = agent.q_values(state)
-        scores.append({"method": method, "params": params, "q": float(q.max())})
+        r = weighted_reward(CACHE.metrics_or_compute(ds, method, params), weights)
+        state = build_state(phi, weights, method, params, r, 0.0, best_reward=r,
+                            interaction=interaction)
+        v = float(agent.q_values(state).max())
+        scores.append({"method": method, "params": params, "q": 1.0 - v})
 
     return {
+        "mode": req.mode,
         "predicted": {"method": best_method, "params": dict(best_params),
-                      "reward": float(info["best_R"])},
+                      "reward": float(out["best_reward"])},
         "trajectory": trajectory,
-        "converged": converged,   # walk ended on a revisit, not on the budget
+        "committed": walk["committed"],
+        "converged": walk["converged"],   # walk ended on COMMIT or a revisit
+        "bo_history": bo_history,
         "scores": scores,
     }

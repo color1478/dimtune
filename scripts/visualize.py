@@ -48,18 +48,11 @@ def rl_recommendation(ds: Dataset, weights: dict, cache: EmbeddingCache,
                       policy_path: str, steps: int):
     """Run the trained policy for `steps` and return its best config."""
     from dimtune.rl.agent import DiscreteCQLAgent
-    from dimtune.rl.env import ACTIONS, GridTuningEnv
-    from dimtune.rl.state import STATE_DIM
+    from dimtune.rl.rollout import rl_rollout
 
-    agent = DiscreteCQLAgent(STATE_DIM, ACTIONS)
-    agent.load(policy_path)
-    env = GridTuningEnv(ds, weights, cache, horizon=steps)
-    s = env.reset()
-    done = False
-    info = {}
-    while not done:
-        s, _, done, info = env.step(agent.act(s))
-    method, params = info["best"]
+    agent = DiscreteCQLAgent.from_checkpoint(policy_path)
+    out = rl_rollout(agent, ds, weights, cache, budget=steps + 1)
+    method, params = out["best_config"]
     return method, dict(params)
 
 

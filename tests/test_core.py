@@ -68,12 +68,9 @@ def test_state_and_env(ds, tmp_path):
     env = GridTuningEnv(ds, w, cache, horizon=3, start_method="pca")
     s = env.reset()
     assert s.shape == (STATE_DIM,)
-    total = 0.0
-    done = False
-    # stay-only episode: no DR beyond initial PCA is computed -> fast
-    while not done:
-        s, r, done, info = env.step(ACTIONS - 1)
-        total += r
+    # STAY = commit: ends the episode at once, no DR beyond the initial PCA
+    s, r, done, info = env.step(ACTIONS - 1)
+    assert done and info["committed"] and r == 0.0
     assert info["best_R"] > 0
 
 

@@ -15,6 +15,10 @@ The policy is goal-conditioned on w, so one trained policy can be rolled out
 under every intent profile for free — training dominates the cost, so we pay it
 once per (holdout, variant, seed) and harvest 4 paired comparisons from it.
 
+v2: both variants are trained in the v2 env (scripts/train_cql.py flags);
+no-meta zeroes phi — and with it the w (x) phi block — via `zero_meta`.
+`--no-interaction` gives the v1-style state for a 2x2 (phi x interaction) study.
+
 Usage:
     python scripts/ablate_metafeatures.py                     # all 9 holdouts
     python scripts/ablate_metafeatures.py --holdouts wine har
@@ -22,19 +26,19 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import sys
 import json
 import time
 from pathlib import Path
 
 import numpy as np
 
-import dimtune.rl.env as rl_env
 from dimtune.cache import EmbeddingCache
 from dimtune.data import load_dataset
 from dimtune.metrics.quality import METRIC_NAMES
-from dimtune.rl.agent import DiscreteCQLAgent
-from dimtune.rl.env import ACTIONS, GridTuningEnv, collect_offline_transitions
-from dimtune.rl.state import STATE_DIM, meta_features as real_meta_features
+from dimtune.rl.rollout import pad, rl_rollout
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling train_cql.py
+from train_cql import add_env_args, train  # noqa: E402
 
 ALL_DATASETS = [
     "iris", "wine", "breast_cancer", "digits",
@@ -42,27 +46,11 @@ ALL_DATASETS = [
 ]
 
 
-class _ZeroMeta:
-    """Context manager that zeroes phi(X) inside GridTuningEnv."""
-
-    def __enter__(self):
-        rl_env.meta_features = lambda X, y=None, **kw: np.zeros_like(
-            real_meta_features(X, y, **kw))
-        return self
-
-    def __exit__(self, *exc):
-        rl_env.meta_features = real_meta_features
-
-
-def rollout(ds, weights, cache, agent, budget):
-    env = GridTuningEnv(ds, weights, cache, horizon=budget)
-    s = env.reset()
-    curve = [float(env.best_R)]
-    done = False
-    while not done:
-        s, _, done, info = env.step(agent.act(s, env.action_mask()))
-        curve.append(float(info["best_R"]))
-    return curve[:budget]
+def rollout(ds, weights, cache, agent, budget, start, seed):
+    # rl_rollout reads zero_meta from the checkpoint meta, so the no-meta
+    # policy sees phi = 0 at rollout exactly as in training
+    return pad(rl_rollout(agent, ds, weights, cache, budget, start=start,
+                          seed=seed)["curve"], budget)
 
 
 def steps_to(curve, lo, hi, q=0.95):
@@ -89,10 +77,14 @@ def main() -> None:
     ap.add_argument("--holdouts", nargs="+", default=ALL_DATASETS)
     ap.add_argument("--cache", default="cache_store")
     ap.add_argument("--budget", type=int, default=20)
-    ap.add_argument("--episodes", type=int, default=200)
     ap.add_argument("--updates", type=int, default=30000)
+    ap.add_argument("--alpha", type=float, default=1.0)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0])
-    ap.add_argument("--out", default="experiments/metafeature_ablation.json")
+    ap.add_argument("--eval-start", default="pca",
+                    help="rollout start: a method name, or 'random' (seeded by the train seed)")
+    ap.add_argument("--out", default="experiments/metafeature_ablation_v2.json")
+    add_env_args(ap)
+    ap.set_defaults(episodes=200)
     args = ap.parse_args()
 
     from dimtune.dr.methods import SEARCH_SPACES, neighbor_configs
@@ -111,7 +103,7 @@ def main() -> None:
         # grid min-max per intent, for normalization
         span = {}
         for intent, w in INTENT_PROFILES.items():
-            rewards = [weighted_reward(cache.get_or_compute(ds, m, p)["metrics"], w)
+            rewards = [weighted_reward(cache.metrics_or_compute(ds, m, p), w)
                        for m in SEARCH_SPACES for p in neighbor_configs(m)]
             span[intent] = (float(min(rewards)), float(max(rewards)))
 
@@ -120,21 +112,12 @@ def main() -> None:
             row[variant] = {}
             for seed in args.seeds:
                 t0 = time.time()
-                ctx = _ZeroMeta() if variant == "no_meta" else None
-                if ctx:
-                    ctx.__enter__()
-                try:
-                    tr = collect_offline_transitions(
-                        train_sets, cache, n_episodes_per_dataset=args.episodes,
-                        horizon=10, random_state=seed)
-                    agent = DiscreteCQLAgent(STATE_DIM, ACTIONS, seed=seed)
-                    agent.train_offline(tr, n_updates=args.updates, seed=seed)
-                    # one training, every intent rolled out (goal-conditioned policy)
-                    curves = {intent: rollout(ds, w, cache, agent, args.budget)
-                              for intent, w in INTENT_PROFILES.items()}
-                finally:
-                    if ctx:
-                        ctx.__exit__()
+                agent = train(train_sets, cache, args, seed=seed,
+                              zero_meta=(variant == "no_meta"))
+                # one training, every intent rolled out (goal-conditioned policy)
+                curves = {intent: rollout(ds, w, cache, agent, args.budget,
+                                          args.eval_start, seed)
+                          for intent, w in INTENT_PROFILES.items()}
 
                 per_intent = {}
                 for intent, curve in curves.items():

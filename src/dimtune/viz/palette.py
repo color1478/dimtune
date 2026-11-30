@@ -43,6 +43,7 @@ METHOD_COLORS: dict[str, str] = {
     "pca": CATEGORICAL[0],
     "umap": CATEGORICAL[1],
     "tsne": CATEGORICAL[2],
+    "pacmap": CATEGORICAL[6],
 }
 
 #: Searchers in the transfer panel (own entity domain, own fixed slots).

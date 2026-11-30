@@ -127,7 +127,7 @@ def main() -> None:
             f"| {_fmt(_mean(agg[s]['final']), 3)} |")
 
     lines.append("\n## G2: 수동 튜닝 대비 품질 (RL 선택 설정 기준, % 상대 향상)\n")
-    lines.append(f"- vs **best-of-defaults** (3기법 기본값 중 최선): "
+    lines.append(f"- vs **best-of-defaults** (기법별 기본값 중 최선): "
                  f"평균 {np.mean(g2['vs_best_default']):+.2f}% "
                  f"(중앙값 {np.median(g2['vs_best_default']):+.2f}%, "
                  f"최솟값 {np.min(g2['vs_best_default']):+.2f}%)")

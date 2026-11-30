@@ -28,7 +28,7 @@ def main() -> None:
                 t0 = time.time()
                 rec = cache.get_or_compute(ds, method, params)
                 status = "hit " if time.time() - t0 < 0.05 else "calc"
-                print(f"[{status}] {name:15s} {method:5s} {params} "
+                print(f"[{status}] {name:15s} {method:6s} {params} "
                       f"-> {rec['metrics']}")
 
 
