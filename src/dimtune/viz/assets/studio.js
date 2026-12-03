@@ -40,6 +40,26 @@ const EXAMPLES = [
 
 const PRED_COLOR = "#e34948";
 
+/* Plain-language glosses for a non-expert. The metric ones say what the
+   metric looks at; the parameter ones state the usual tendency only ("~하는
+   편") — the effect is data-dependent and the UI must not promise more. */
+const MET_PHRASE = {
+  trustworthiness: "가까운 점끼리의 관계",
+  continuity: "원래 이웃이 남는지",
+  knn_accuracy: "같은 라벨끼리 모이는지",
+  distance_correlation: "멀고 가까운 전체 배치",
+};
+const MET_SHORT = {
+  trustworthiness: "신뢰도", continuity: "연속성",
+  knn_accuracy: "kNN 정확도", distance_correlation: "거리 상관",
+};
+const PARAM_HINT = {
+  n_neighbors: "크게 하면 더 넓은 범위의 이웃을 반영하는 편",
+  min_dist: "크게 하면 점이 덜 뭉치는 편",
+  perplexity: "크게 하면 더 넓은 범위의 이웃을 반영하는 편",
+  early_exaggeration: "크게 하면 초반에 덩어리 사이를 더 벌리는 편",
+};
+
 const st = {
   catalog: null,
   source: "builtin",
@@ -192,6 +212,12 @@ async function boot() {
     $("plot-main").hidden = st.view !== "main";
     $("plot-core").hidden = st.view !== "core";
     $("corecut-wrap").hidden = st.view !== "core";
+    if (st.view !== "main") {      /* selection is drawn on the main view only */
+      DimTuneViz.setDragMode("zoom");
+      document.querySelectorAll("[data-drag]").forEach((o) =>
+        o.setAttribute("aria-pressed", String(o.dataset.drag === "zoom")));
+    }
+    $("ccard").hidden = true;
     updateCaption();
   }));
   $("core-cut").addEventListener("input", (e) => {
@@ -199,6 +225,16 @@ async function boot() {
     DimTuneViz.setCoreCut(e.target.value);
     updateCaption();
   });
+
+  /* B: drag = zoom | select, brushing summary, cluster card */
+  document.querySelectorAll("[data-drag]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.drag === "select" && st.view !== "main") return;
+    DimTuneViz.setDragMode(b.dataset.drag);
+    document.querySelectorAll("[data-drag]").forEach((o) =>
+      o.setAttribute("aria-pressed", String(o.dataset.drag === DimTuneViz.getDragMode())));
+  }));
+  $("plot-main").addEventListener("dimtune:brush", renderSelbar);
+  $("plot-main").addEventListener("dimtune:cluster", (e) => showClusterCard(e.detail));
 
   /* C */
   $("c-reset").addEventListener("click", () => { st.filters = {}; renderAll(); });
@@ -291,6 +327,7 @@ async function run() {
 
     st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
     st.filters = {}; st.details = {}; st.detail = null; st.showing = null;
+    DimTuneViz.clearSelection();
     for (let i = 0; i < configs.length; i++) {
       setProgress(i, configs.length, configs[i].method.toUpperCase() + " 평가 중");
       await ensureCandidate(configs[i].method, configs[i].params);
@@ -510,6 +547,10 @@ function renderCenter() {
   P.corePlot($("plot-core"), D);
   P.colorModes($("color-modes"), D);
   updateCaption();
+  renderExplain();
+  renderParamBar();
+  renderSelbar();
+  if (st.ccardKey !== st.showing) $("ccard").hidden = true;
   renderRecbar();
   renderStrip();
   renderTraj();
@@ -528,6 +569,154 @@ function updateCaption() {
     ? "평균 핵심도 " + f2(q.mean_core) + " · 주변부 기준 " + f2(DimTuneViz.getCoreCut())
     : "k=" + q.k + " · 실루엣 " + f2(q.silhouette) + " · 이웃 보존 " + f2(q.mean_reliability) +
       (q.ari != null ? " · ARI " + f2(q.ari) : ""));
+}
+
+/* ------------------------------------------- B additions (11.28 구상안) */
+/** What the system proposes right now: the RL prediction, else the R argmax. */
+function recCand() {
+  return (st.pred && findCand(st.pred)) || bestCand();
+}
+
+/** ③ One plain-language line under the figure: what the intent emphasised,
+ *  where this picture stands, and how far to trust it. */
+function renderExplain() {
+  const el = $("explain");
+  const cur = findCand(st.showing);
+  if (!cur || !st.detail) { el.innerHTML = ""; return; }
+  const ms = st.catalog.metrics;
+  const top = ms.slice().sort((a, b) => (st.weights[b] || 0) - (st.weights[a] || 0))[0];
+  const uniform = ms.every((m) => Math.abs((st.weights[m] || 0) - 1 / ms.length) < 1e-6);
+  const head = uniform
+    ? "의도 입력 없음 → 지표 4개를 같은 비중으로 봄"
+    : (st.intentText ? "의도 &ldquo;" + esc(st.intentText) + "&rdquo; → " : "직접 조절한 비중 → ") +
+      "가장 크게 본 것: <b>" + MET_PHRASE[top] + "</b> (" + pct(st.weights[top] || 0) + ")";
+
+  const rec = recCand();
+  const ranked = st.pool.slice().sort((a, b) => b.reward - a.reward);
+  const rank = ranked.findIndex((c) => keyOf(c) === st.showing) + 1;
+  let where;
+  if (rec && keyOf(rec) === st.showing) {
+    where = (st.showing === st.pred ? "RL 정책이 추천한 설정" : "지금 비중 기준 점수 1등") +
+      " · 후보 " + st.pool.length + "개 중 " + rank + "등";
+  } else if (rec) {
+    const d = ms.filter((m) => cur.metrics[m] != null && rec.metrics[m] != null)
+      .map((m) => [m, cur.metrics[m] - rec.metrics[m]])
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2);
+    where = "점수 " + f3(cur.reward) + " (추천 " + f3(rec.reward) + ") · 추천보다 " + d.map(([m, v]) =>
+      MET_SHORT[m] + " " + (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3)).join(", ");
+  } else where = "";
+
+  const q = st.detail.clusters_quality || {};
+  const lost = q.low_reliability_share;
+  const trust = lost == null ? "" :
+    "원래 이웃을 절반 넘게 잃은 점 " + pct(lost) +
+    (lost > 0.25 ? " — 덩어리 사이 거리는 해석 주의 (색: 이웃 보존율)" : "");
+  el.innerHTML = '<span class="ex-l1">' + head + (where ? " · " + where : "") + "</span>" +
+    (trust ? '<span class="ex-l2">' + trust + "</span>" : "");
+}
+
+/** ① Step sliders for the shown method's parameters. Only grid values are
+ *  offered: the server snaps every request onto the grid anyway
+ *  (`_snap_params`), and grid configs are the ones that may be precomputed. */
+function renderParamBar() {
+  const bar = $("parambar");
+  const cur = st.detail && st.detail.showing;
+  if (!cur) { bar.hidden = true; return; }
+  const space = st.catalog.search_space[cur.method] || {};
+  const keys = Object.keys(space);
+  bar.hidden = false;
+  const head = '<div class="pb-head"><b>파라미터 조절</b><span class="mchip"><span class="dot" style="background:' +
+    methodColor(cur.method) + '"></span>' + esc(cur.method.toUpperCase()) + "</span>" +
+    '<span class="pb-note">' + (keys.length
+      ? "손을 떼면 그 설정으로 다시 그림 · 칸은 미리 정한 값"
+      : "PCA는 조절할 파라미터가 없음 — 아래 후보에서 다른 기법을 고르면 나타남") + "</span></div>";
+  bar.innerHTML = head + keys.map((k) => {
+    const vals = space[k];
+    const i = Math.max(0, vals.findIndex((v) => String(v) === String(cur.params[k])));
+    return '<div class="prow"><span class="pname">' + esc(k) + "</span>" +
+      '<input type="range" min="0" max="' + (vals.length - 1) + '" step="1" value="' + i + '" data-pk="' + k + '">' +
+      '<output data-po="' + k + '">' + esc(vals[i]) + "</output>" +
+      '<span class="phint">' + esc(PARAM_HINT[k] || "") + " · " + vals.join(" / ") + "</span></div>";
+  }).join("");
+  bar.oninput = (e) => {
+    const k = e.target.dataset.pk;
+    if (k) bar.querySelector('[data-po="' + k + '"]').textContent = space[k][+e.target.value];
+  };
+  bar.onchange = (e) => { if (e.target.dataset.pk) applyParams(cur.method, space); };
+}
+
+async function applyParams(method, space) {
+  if (st.busy) return;
+  const params = {};
+  $("parambar").querySelectorAll("[data-pk]").forEach((r) => { params[r.dataset.pk] = space[r.dataset.pk][+r.value]; });
+  busy(true, "계산 중…");
+  setMsg("설정 계산 중…");
+  try {
+    const c = await ensureCandidate(method, params, { manual: true });
+    await showConfig(c, true);
+    renderAll();
+    schedulePolicyRefresh();
+    setMsg("");
+  } catch (e) {
+    setMsg(e.message, true);
+  } finally {
+    busy(false);
+  }
+}
+
+/** ② Summary of the brushed points, recomputed on every config switch —
+ *  the selection is original row ids, so it follows the same points. */
+function renderSelbar() {
+  const bar = $("selbar");
+  const sel = DimTuneViz.getSelection();
+  const S = st.detail && st.detail.scatter;
+  if (!sel || !S) { bar.hidden = true; return; }
+  const idx = [];
+  for (let i = 0; i < S.x.length; i++) if (sel.has(S.index[i])) idx.push(i);
+  if (!idx.length) { bar.hidden = true; return; }
+  const share = (arr) => {
+    const m = new Map();
+    arr.forEach((v) => m.set(v, (m.get(v) || 0) + 1));
+    return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([v, n]) => [v, n / arr.length]);
+  };
+  const rel = idx.reduce((a, i) => a + S.reliability[i], 0) / idx.length;
+  const bits = ["<b>선택 " + idx.length.toLocaleString() + "점</b>"];
+  if (S.label) bits.push("라벨 " + share(idx.map((i) => S.label[i])).map(([v, r]) => esc(v) + " " + pct(r)).join(" · "));
+  bits.push("그림 위 덩어리 " + share(idx.map((i) => S.cluster[i])).map(([v, r]) => "C" + v + " " + pct(r)).join(" · "));
+  bits.push("평균 이웃 보존율 " + f2(rel));
+  bar.hidden = false;
+  bar.innerHTML = "<span>" + bits.join(" &nbsp;·&nbsp; ") +
+    ' <span class="sb-note">설정을 바꿔도 같은 점 표시</span></span>' +
+    '<button type="button" id="sel-clear">선택 해제</button>';
+  $("sel-clear").onclick = () => { DimTuneViz.clearSelection(); bar.hidden = true; };
+}
+
+/** ④ Click a blob (colour = 군집) → a small card built from the cluster
+ *  explanation the server already computed for this picture. */
+function showClusterCard(hit) {
+  const card = $("ccard");
+  if (!hit || DimTuneViz.getMode() !== "cluster" || !st.detail) { card.hidden = true; return; }
+  const c = (st.detail.clusters || []).find((x) => x.id === hit.id);
+  if (!c) { card.hidden = true; return; }
+  const T = st.catalog.tokens;
+  const col = hit.id >= 0 && hit.id < T.categorical.length ? T.categorical[hit.id] : T.other;
+  const feats = c.top_features.slice(0, 3).map((f) =>
+    "<li><b>" + esc(f.name) + "</b> 평균보다 " + Math.abs(f.effect).toFixed(2) + " 표준편차 " +
+    (f.effect >= 0 ? "높음" : "낮음") + "</li>").join("");
+  card.innerHTML =
+    '<div class="cc-head"><span class="dot" style="background:' + col + '"></span><b>그림 위 덩어리 C' + c.id +
+    '</b><button type="button" class="cc-x" aria-label="닫기">✕</button></div>' +
+    '<div class="cc-meta">' + c.size.toLocaleString() + "점 (" + pct(c.share) + ")" +
+    (c.purity != null ? " · 주 라벨 " + esc(c.dominant_label) + " " + pct(c.purity) : "") +
+    " · 이웃 보존율 " + pct(c.reliability) + "</div>" +
+    '<div class="cc-sub">이 덩어리를 만드는 변수</div><ul>' + feats + "</ul>" +
+    '<div class="cc-foot">이 그림 위에서 나눈 덩어리 — 설정을 바꾸면 달라짐' +
+    ' <button type="button" class="link cc-more">전체 군집 설명</button></div>';
+  card.hidden = false;
+  st.ccardKey = st.showing;
+  card.querySelector(".cc-x").onclick = () => { card.hidden = true; };
+  card.querySelector(".cc-more").onclick = () => { const k = findCand(st.showing); if (k) showOverlay(k); };
 }
 
 /** Nudge, never auto-jump: if the recommendation moved away from what the

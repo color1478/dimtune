@@ -138,6 +138,53 @@ function drawPoints(canvas, pts, colors, opts) {
   return { px, py, px_at, py_at, x_of: t.x_of, y_of: t.y_of, W: W, H: H };
 }
 
+/** Dashed outline around each drawn blob: convex hull of the cluster's points
+ *  in pixel space, dropping the farthest 5% from the blob centre so a few stray
+ *  points do not balloon the outline, then pushed out a few px. */
+function clusterHulls(canvas, geom, S, colors) {
+  const g = canvas.getContext("2d");
+  const groups = new Map();
+  for (let i = 0; i < S.x.length; i++) {
+    const k = S.cluster[i];
+    if (k < 0) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push([geom.px(i), geom.py(i)]);
+  }
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  g.save();
+  g.setLineDash([6, 4]); g.lineWidth = 1.6; g.globalAlpha = 0.9; g.lineJoin = "round";
+  groups.forEach((pts, k) => {
+    if (pts.length < 3) return;
+    let cx = 0, cy = 0;
+    pts.forEach((p) => { cx += p[0]; cy += p[1]; });
+    cx /= pts.length; cy /= pts.length;
+    const d = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
+    const cut = d.slice().sort((a, b) => a - b)[Math.floor(0.95 * (d.length - 1))];
+    const kept = pts.filter((_, j) => d[j] <= cut).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (kept.length < 3) return;
+    const lower = [], upper = [];
+    for (const p of kept) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    }
+    for (let j = kept.length - 1; j >= 0; j--) {
+      const p = kept[j];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+      upper.push(p);
+    }
+    const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+    g.strokeStyle = colors.cluster(k);
+    g.beginPath();
+    hull.forEach((p, j) => {
+      const dx = p[0] - cx, dy = p[1] - cy, n = Math.hypot(dx, dy) || 1;
+      const x = p[0] + 6 * dx / n, y = p[1] + 6 * dy / n;
+      j ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.closePath(); g.stroke();
+  });
+  g.restore();
+}
+
 function centroidLabels(canvas, geom, D, colors) {
   const g = canvas.getContext("2d");
   g.font = "700 13px " + getComputedStyle(document.body).fontFamily;
@@ -159,6 +206,15 @@ function centroidLabels(canvas, geom, D, colors) {
 let zoom = null;        /* [x0, x1, y0, y1] in data coords, or null = fit all */
 let zoomPad = 0.08;     /* fraction of the selected span added on every side */
 let zoomKey = null;     /* which config the current zoom belongs to */
+
+/* ---- brushing (studio only) --------------------------------------------
+   The same drag gesture either zooms or selects, chosen by an explicit mode
+   toggle — overloading it would make one of the two undiscoverable. The
+   selection is kept as ORIGINAL row indices (S.index), and the scatter's point
+   subset is identical for every config, so a selection survives switching
+   candidates: "where do these same points land in the other picture?" */
+let dragMode = "zoom";  /* "zoom" | "select" */
+let selection = null;   /* Set of original row indices, or null */
 
 const ZOOM_HINT = " 그림 위에서 드래그하면 그 범위로 확대되고, 더블클릭하면 전체 보기로 돌아옵니다.";
 
@@ -227,11 +283,38 @@ function attachZoom(shell, canvas, tip) {
     start = null;
     band.style.display = "none";
     try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* already released */ }
-    if (!canvas._dragging) return;
+    if (!canvas._dragging) {
+      /* a plain click: report which drawn blob was hit (studio cluster card) */
+      const S = canvas._S, geom = canvas._geom;
+      if (canvas._clickable && S && geom) {
+        let bi = -1, bd = 14 * 14;
+        for (let i = 0; i < S.x.length; i++) {
+          const dx = geom.px(i) - p.x, dy = geom.py(i) - p.y, d = dx * dx + dy * dy;
+          if (d < bd) { bd = d; bi = i; }
+        }
+        shell.dispatchEvent(new CustomEvent("dimtune:cluster", { bubbles: true,
+          detail: bi < 0 ? null : { id: S.cluster[bi], x: p.x, y: p.y } }));
+      }
+      return;
+    }
     canvas._dragging = false;
 
     const geom = canvas._geom;
     if (!geom) return;
+    if (dragMode === "select" && canvas._S) {
+      const S = canvas._S;
+      const xa = Math.min(from.x, p.x), xb = Math.max(from.x, p.x);
+      const ya = Math.min(from.y, p.y), yb = Math.max(from.y, p.y);
+      const picked = new Set();
+      for (let i = 0; i < S.x.length; i++) {
+        const px = geom.px(i), py = geom.py(i);
+        if (px >= xa && px <= xb && py >= ya && py <= yb) picked.add(S.index ? S.index[i] : i);
+      }
+      selection = picked.size ? picked : null;
+      repaintPlots();
+      shell.dispatchEvent(new CustomEvent("dimtune:brush", { bubbles: true, detail: selection }));
+      return;
+    }
     const next = zoomDomain(geom, from.x, from.y, p.x, p.y, zoomPad);
     if (!next) return;
     zoom = next;
@@ -532,6 +615,8 @@ P.scatter = function (el, D) {
 
   const cv = el.querySelector("[data-slot=canvas]");
   const shell = el.querySelector(".scatter-shell");
+  cv._S = S;
+  cv._clickable = !!D.interactive;
   el.querySelector("[data-slot=zr]").addEventListener("click", resetZoom);
   attachZoom(shell, cv, el.querySelector("[data-slot=tip]"));
   attachHover(cv, el.querySelector("[data-slot=tip]"), S, (i) => {
@@ -552,9 +637,16 @@ P.scatter = function (el, D) {
         colors[i] = sl == null ? C.T.other : C.T.categorical[sl];
       } else colors[i] = C.seq(S.reliability[i]);
     }
-    cv._geom = drawPoints(cv, S, colors,
-      { r: S.x.length > 2500 ? 2.0 : 3.0, alpha: 0.8, pad: 22, domain: zoom });
-    if (mode === "cluster") centroidLabels(cv, cv._geom, D, C);
+    const r0 = S.x.length > 2500 ? 2.0 : 3.0;
+    const opt = { r: r0, alpha: 0.8, pad: 22, domain: zoom };
+    if (selection) {
+      /* selected points on top and solid, everything else pushed back */
+      const on = (i) => selection.has(S.index ? S.index[i] : i);
+      opt.order = S.x.map((_, i) => i).sort((a, b) => on(a) - on(b));
+      opt.styleFor = (i) => (on(i) ? { r: r0 + 1.2, alpha: 0.95 } : { r: r0 - 0.6, alpha: 0.12 });
+    }
+    cv._geom = drawPoints(cv, S, colors, opt);
+    if (mode === "cluster") { clusterHulls(cv, cv._geom, S, C); centroidLabels(cv, cv._geom, D, C); }
     el.querySelector("[data-slot=zr]").hidden = !zoom;
 
     const legend = el.querySelector("[data-slot=legend]"), note = el.querySelector("[data-slot=note]");
@@ -874,6 +966,10 @@ return {
   setCoreCut: setCoreCut, getCoreCut: () => coreCut,
   setZoomPad: setZoomPad, getZoomPad: () => zoomPad,
   resetZoom: resetZoom, isZoomed: () => !!zoom,
+  setDragMode: (m) => { dragMode = m === "select" ? "select" : "zoom"; },
+  getDragMode: () => dragMode,
+  getSelection: () => selection,
+  clearSelection: () => { selection = null; repaintPlots(); },
   reward: reward, summary: summary, paramText: paramText,
   /* exported for tests/test_zoom_math.js — not part of the page API */
   _fitTransform: fitTransform, _zoomDomain: zoomDomain,
