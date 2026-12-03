@@ -236,6 +236,9 @@ async function boot() {
   $("plot-main").addEventListener("dimtune:brush", renderSelbar);
   $("plot-main").addEventListener("dimtune:cluster", (e) => showClusterCard(e.detail));
 
+  /* D: 결과 해석 (LLM 자리) */
+  $("interp-run").addEventListener("click", runInterpret);
+
   /* C */
   $("c-reset").addEventListener("click", () => { st.filters = {}; renderAll(); });
 
@@ -328,6 +331,7 @@ async function run() {
     st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
     st.filters = {}; st.details = {}; st.detail = null; st.showing = null;
     DimTuneViz.clearSelection();
+    st.interp = null;
     for (let i = 0; i < configs.length; i++) {
       setProgress(i, configs.length, configs[i].method.toUpperCase() + " 평가 중");
       await ensureCandidate(configs[i].method, configs[i].params);
@@ -551,6 +555,7 @@ function renderCenter() {
   renderParamBar();
   renderSelbar();
   if (st.ccardKey !== st.showing) $("ccard").hidden = true;
+  renderInterp();
   renderRecbar();
   renderStrip();
   renderTraj();
@@ -717,6 +722,65 @@ function showClusterCard(hit) {
   st.ccardKey = st.showing;
   card.querySelector(".cc-x").onclick = () => { card.hidden = true; };
   card.querySelector(".cc-more").onclick = () => { const k = findCand(st.showing); if (k) showOverlay(k); };
+}
+
+/** 결과 해석: only values the system already computed go to the server; an
+ *  LLM may turn them into prose but must not add numbers (src/dimtune/interpret.py). */
+function interpFacts() {
+  const cur = findCand(st.showing), D = st.detail;
+  const ms = st.catalog.metrics;
+  const top = ms.slice().sort((a, b) => (st.weights[b] || 0) - (st.weights[a] || 0))[0];
+  const uniform = ms.every((m) => Math.abs((st.weights[m] || 0) - 1 / ms.length) < 1e-6);
+  const ranked = st.pool.slice().sort((a, b) => b.reward - a.reward);
+  const q = D.clusters_quality || {};
+  return {
+    dataset: { name: st.dataset && st.dataset.name, n: st.dataset && st.dataset.n, d: st.dataset && st.dataset.d },
+    intent: uniform ? null : (st.intentText || "직접 조절한 비중"),
+    top_metric: uniform ? null : { metric: top, phrase: MET_PHRASE[top], weight: st.weights[top] || 0 },
+    config: {
+      method: cur.method, params: cur.params, params_text: PT(cur.params), reward: cur.reward,
+      rank: ranked.findIndex((c) => keyOf(c) === st.showing) + 1, n_candidates: st.pool.length,
+      by_policy: st.showing === st.pred,
+    },
+    metrics: cur.metrics,
+    quality: { k: q.k, silhouette: q.silhouette, mean_reliability: q.mean_reliability,
+               low_reliability_share: q.low_reliability_share, ari: q.ari },
+    clusters: (D.clusters || []).map((c) => ({
+      id: c.id, size: c.size, share: c.share, dominant_label: c.dominant_label, purity: c.purity,
+      reliability: c.reliability, top_features: c.top_features.slice(0, 3),
+    })),
+  };
+}
+
+async function runInterpret() {
+  if (!st.detail || !findCand(st.showing)) return;
+  const key = st.showing;
+  $("interp").innerHTML = '<p class="hint">해석 만드는 중…</p>';
+  try {
+    const r = await api("/api/interpret", { facts: interpFacts() });
+    if (st.showing !== key) return;
+    st.interp = { key: key, r: r };
+    renderInterp();
+  } catch (e) {
+    $("interp").innerHTML = '<p class="hint">' + esc(e.message) + "</p>";
+  }
+}
+
+function renderInterp() {
+  const el = $("interp");
+  $("interp-run").disabled = !st.detail;
+  if (!st.detail) return;
+  if (!st.interp || st.interp.key !== st.showing) {
+    el.innerHTML = '<p class="hint">지금 보는 그림(' + esc((findCand(st.showing) || {}).method || "").toUpperCase() +
+      ")을 <b>해석 만들기</b>로 문장 정리</p>";
+    return;
+  }
+  const r = st.interp.r;
+  el.innerHTML = '<ul class="interp-lines">' + r.lines.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>" +
+    '<p class="interp-src">' + (r.source === "template"
+      ? "LLM 연결 전 — 계산된 값으로 만든 문장. LLM을 연결하면 같은 근거 값으로 문장 작성"
+      : "LLM이 계산된 값만 근거로 작성") + "</p>" +
+    '<details class="interp-prompt"><summary>LLM에 보낼 근거 값</summary><pre>' + esc(r.prompt) + "</pre></details>";
 }
 
 /** Nudge, never auto-jump: if the recommendation moved away from what the

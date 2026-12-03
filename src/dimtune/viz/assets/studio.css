@@ -509,3 +509,13 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   border: 1px solid var(--border); background: var(--surface-1); font-weight: 600; color: var(--text-primary);
 }
 .parambar .mchip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+/* ---- D: 결과 해석 (LLM 자리) ---------------------------------------- */
+#interp { flex: 0 0 auto; margin-bottom: 6px; }
+#interp > .hint { margin: 2px 0 4px; }
+.interp-lines { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.55; color: var(--text-primary, #222); }
+.interp-lines li + li { margin-top: 3px; }
+.interp-src { margin: 6px 0 0; font-size: 11px; line-height: 1.45; color: var(--text-muted); }
+.interp-prompt { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.interp-prompt pre { max-height: 140px; overflow: auto; white-space: pre-wrap; font-size: 10.5px;
+  background: var(--surface-1, #f6f6f6); border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 6px; }

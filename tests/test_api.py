@@ -175,3 +175,20 @@ def test_policy_endpoint(client, session):
     # scored params come back snapped onto the grid
     umap_score = next(s for s in out["scores"] if s["method"] == "umap")
     assert umap_score["params"]["min_dist"] == 0.0
+
+
+def test_interpret_uses_only_given_facts(client):
+    facts = {"intent": "군집이 잘 보이게", "top_metric": {"phrase": "같은 라벨끼리 모이는지", "weight": 0.5},
+             "config": {"method": "umap", "params_text": "n_neighbors=15", "n_candidates": 6, "rank": 1,
+                        "by_policy": False},
+             "quality": {"k": 2, "low_reliability_share": 0.4},
+             "clusters": [{"id": 0, "share": 0.6, "purity": None, "reliability": 0.7,
+                           "top_features": [{"name": "x1", "effect": 1.2}]},
+                          {"id": 1, "share": 0.4, "purity": 0.9, "dominant_label": "b", "reliability": 0.5,
+                           "top_features": [{"name": "x2", "effect": -0.8}]}]}
+    r = client.post("/api/interpret", json={"facts": facts}).json()
+    assert r["source"] == "template"
+    text = " ".join(r["lines"])
+    assert "UMAP" in text and "x1 높음" in text and "x2 낮음" in text
+    assert "주의" in text and "C1 (50%)" in text      # 40% lost > 25% → caution; least reliable = C1
+    assert "군집이 잘 보이게" in r["prompt"]

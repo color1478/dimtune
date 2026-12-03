@@ -40,6 +40,7 @@ from dimtune.data import OPENML_CATALOG, Dataset, load_dataset, preprocess
 from dimtune.data.dataset import _BUILTIN
 from dimtune.dr.methods import SEARCH_SPACES
 from dimtune.intent import RuleBasedExtractor, normalize_weights
+from dimtune.interpret import TemplateInterpreter
 from dimtune.metrics import weighted_reward
 from dimtune.metrics.quality import METRIC_NAMES
 from dimtune.rl.env import ACTIONS, GridTuningEnv, default_params
@@ -66,6 +67,7 @@ app.mount("/assets", StaticFiles(directory=str(ASSETS)), name="assets")
 CACHE = EmbeddingCache(Path("cache_store"))
 INTENT = RuleBasedExtractor()  # swap for LLMExtractor() in production
 POLICY_PATH = Path("models/cql_policy.pt")
+INTERPRETER = TemplateInterpreter()  # swap for an LLM-backed interpreter once one is connected
 _AGENT = None
 
 #: Datasets held for the studio, keyed by session id. In-process and bounded —
@@ -426,3 +428,13 @@ def policy(req: PolicyRequest) -> dict:
         "converged": converged,   # walk ended on a revisit, not on the budget
         "scores": scores,
     }
+
+
+class InterpretRequest(BaseModel):
+    facts: dict[str, Any]
+
+
+@app.post("/api/interpret")
+def interpret(req: InterpretRequest) -> dict:
+    """Plain-language reading of the shown config, from computed values only."""
+    return INTERPRETER.interpret(req.facts)
