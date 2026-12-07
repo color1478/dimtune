@@ -27,7 +27,7 @@ def session(client):
 
 
 def test_studio_page_and_assets(client):
-    assert "DimTune 스튜디오" in client.get("/").text
+    assert "DimTune studio" in client.get("/").text
     assert client.get("/tokens.css").text.startswith(":root")
     for name in ("viz.js", "viz.css", "studio.js", "studio.css"):
         assert client.get(f"/assets/{name}").status_code == 200
@@ -78,7 +78,7 @@ def test_evaluate_and_explain(client, session):
     assert len(ex["scatter"]["x"]) == len(ex["scatter"]["cluster"])
     assert "assignment" not in ex          # numpy array must never hit the wire
     assert sum(c["size"] for c in ex["clusters"]) == 178
-    # the 핵심–주변 view needs a per-point core score in the scatter payload
+    # the core/edge view needs a per-point core score in the scatter payload
     assert len(ex["scatter"]["core"]) == len(ex["scatter"]["x"])
     assert all(0.0 <= v <= 1.0 for v in ex["scatter"]["core"])
     assert "mean_core" in ex["clusters_quality"]
@@ -185,7 +185,8 @@ def test_policy_endpoint(client, session):
 
 
 def test_interpret_uses_only_given_facts(client):
-    facts = {"intent": "군집이 잘 보이게", "top_metric": {"phrase": "같은 라벨끼리 모이는지", "weight": 0.5},
+    facts = {"intent": "make the clusters stand out",
+             "top_metric": {"phrase": "whether same labels group", "weight": 0.5},
              "config": {"method": "umap", "params_text": "n_neighbors=15", "n_candidates": 6, "rank": 1,
                         "by_policy": False},
              "quality": {"k": 2, "low_reliability_share": 0.4},
@@ -196,6 +197,6 @@ def test_interpret_uses_only_given_facts(client):
     r = client.post("/api/interpret", json={"facts": facts}).json()
     assert r["source"] == "template"
     text = " ".join(r["lines"])
-    assert "UMAP" in text and "x1 높음" in text and "x2 낮음" in text
-    assert "주의" in text and "C1 (50%)" in text      # 40% lost > 25% → caution; least reliable = C1
-    assert "군집이 잘 보이게" in r["prompt"]
+    assert "UMAP" in text and "x1 high" in text and "x2 low" in text
+    assert "caution" in text and "C1 (50%)" in text   # 40% lost > 25% -> caution; least reliable = C1
+    assert "make the clusters stand out" in r["prompt"]

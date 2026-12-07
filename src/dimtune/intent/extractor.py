@@ -14,10 +14,10 @@ from abc import ABC, abstractmethod
 from ..metrics.quality import METRIC_NAMES
 
 METRIC_DESCRIPTIONS = {
-    "trustworthiness": "가까워 보이는 점들이 실제로도 가까움 (거짓 이웃 억제, 국소 신뢰도)",
-    "continuity": "실제로 가까운 점들이 투영에서도 가까움 (이웃 손실 억제)",
-    "knn_accuracy": "같은 클래스/군집이 임베딩에서 잘 뭉침 (군집·클래스 구조)",
-    "distance_correlation": "멀고 가까움의 전체적 비율 보존 (전역 구조)",
+    "trustworthiness": "points that look close really are close (suppress false neighbours, local trust)",
+    "continuity": "points close in the original stay close in the projection (suppress lost neighbours)",
+    "knn_accuracy": "the same class/cluster groups tightly in the embedding (cluster and class structure)",
+    "distance_correlation": "the overall ratio of far and near is preserved (global structure)",
 }
 
 
@@ -40,10 +40,14 @@ class RuleBasedExtractor(IntentExtractor):
     """Keyword fallback — also the offline/dev default (no API key needed)."""
 
     RULES = [
-        (r"군집|클러스터|cluster|분리|나뉘|그룹", {"knn_accuracy": 2.0, "trustworthiness": 1.0}),
-        (r"전체|전역|global|거리|비율|관계", {"distance_correlation": 2.0, "continuity": 1.0}),
-        (r"국소|local|이웃|가까운|디테일|세부", {"trustworthiness": 2.0, "continuity": 2.0}),
-        (r"왜곡|정확|신뢰|믿을", {"trustworthiness": 2.0}),
+        (r"군집|클러스터|분리|나뉘|그룹|cluster|group|separat|class",
+         {"knn_accuracy": 2.0, "trustworthiness": 1.0}),
+        (r"전체|전역|거리|비율|관계|global|overall|distance|spread|layout",
+         {"distance_correlation": 2.0, "continuity": 1.0}),
+        (r"국소|이웃|가까운|디테일|세부|local|neighbou?r|detail|fine|close",
+         {"trustworthiness": 2.0, "continuity": 2.0}),
+        (r"왜곡|정확|신뢰|믿을|distort|accurate|trust|reliab|faithful",
+         {"trustworthiness": 2.0}),
     ]
 
     def extract(self, text: str) -> dict[str, float]:
@@ -58,19 +62,16 @@ class RuleBasedExtractor(IntentExtractor):
 class LLMExtractor(IntentExtractor):
     """Claude API-backed extractor with JSON-schema-constrained output."""
 
-    PROMPT = """당신은 차원 축소 시각화 품질 지표의 가중치를 정하는 도우미입니다.
-사용자의 분석 의도를 읽고, 아래 지표에 대한 가중치(합=1)를 JSON으로만 출력하세요.
+    PROMPT = """You set the weights of dimensionality-reduction quality metrics.
+Read the user's analysis intent and output ONLY a JSON object of weights summing to 1.
 
-지표 설명:
+Metrics:
 {descriptions}
 
-예시:
-- "군집이 잘 보이게 해줘" -> {{"trustworthiness": 0.3, "continuity": 0.1, "knn_accuracy": 0.5, "distance_correlation": 0.1}}
-- "전체적인 데이터 모양을 보고 싶어" -> {{"trustworthiness": 0.15, "continuity": 0.2, "knn_accuracy": 0.05, "distance_correlation": 0.6}}
-
-사용자 의도: {text}
-
-JSON만 출력:"""
+Examples:
+- "make the clusters stand out" -> {{"trustworthiness": 0.3, "continuity": 0.1, "knn_accuracy": 0.5, "distance_correlation": 0.1}}
+- "I want the overall shape of the data" -> {{"trustworthiness": 0.15, "continuity": 0.2, "knn_accuracy": 0.05, "distance_correlation": 0.6}}
+"""
 
     def __init__(self, model: str = "claude-sonnet-4-5", fallback: IntentExtractor | None = None):
         self.model = model

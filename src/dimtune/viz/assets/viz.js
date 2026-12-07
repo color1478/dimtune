@@ -1,12 +1,13 @@
-/* DimTune 결과 패널 — 렌더링 계층. 리포트(render)와 스튜디오(panels.*)가 공유한다.
+/* DimTune result panels - the rendering layer, shared by the static report
+ * (render) and the studio (panels.*).
  *
- *   render(rootEl, data)      전체 스택을 한 열로
- *   panels.<name>(el, data)   패널 하나를 엘리먼트 하나에
- *   setMode(m) / setCoreCut(v)  색 기준 / 핵심–주변 기준, 제자리 재렌더
- *   reward(metrics, w)        metrics.weighted_reward의 JS 쌍둥이
+ *   render(rootEl, data)      the whole stack in one column
+ *   panels.<name>(el, data)   one panel into one element
+ *   setMode(m) / setCoreCut(v)  colour mode / core cutoff, redrawn in place
+ *   reward(metrics, w)        the JS twin of metrics.weighted_reward
  *
- * data.interactive가 true면 후보 썸네일이 버튼이 되고, 클릭 시 해당 후보를
- * 담은 `dimtune:select` CustomEvent를 발생시킨다.
+ * When data.interactive is true the candidate thumbnails become buttons and a
+ * click fires a `dimtune:select` CustomEvent carrying the candidate.
  */
 window.DimTuneViz = (function () {
 "use strict";
@@ -18,13 +19,13 @@ const pct = (v) => (v == null ? "—" : (100 * v).toFixed(1) + "%");
 
 function paramText(p) {
   const keys = Object.keys(p || {});
-  if (!keys.length) return "파라미터 없음";
+  if (!keys.length) return "no parameters";
   return keys.map((k) => k + "=" + p[k]).join(" · ");
 }
 
-/* dimtune.metrics.weighted_reward의 JS 쌍둥이. 계산 불가 지표(레이블 없을 때의
-   knn_accuracy)의 가중치는 버리지 않고 재분배한다. 스튜디오가 서버를 거치지 않고
-   재채점하므로 양쪽 식이 반드시 일치해야 한다. */
+/* The JS twin of dimtune.metrics.weighted_reward. Weights of unavailable
+   metrics (knn_accuracy without labels) are redistributed, not dropped. The
+   studio rescores without a round trip, so the two must agree exactly. */
 function reward(metrics, weights) {
   const avail = Object.keys(metrics).filter((k) => metrics[k] != null);
   if (!avail.length) return 0;
@@ -38,15 +39,16 @@ function reward(metrics, weights) {
 function summary(D) {
   const ds = D.dataset, it = D.intent || {};
   const bits = ["<b>" + esc(ds.name) + "</b>",
-                ds.n.toLocaleString() + "개 샘플 × " + ds.d.toLocaleString() + "개 변수"];
-  if (ds.n_classes) bits.push(ds.n_classes + "개 클래스");
-  if (it.text) bits.push("의도: &ldquo;" + esc(it.text) + "&rdquo;");
+                ds.n.toLocaleString() + " samples × " + ds.d.toLocaleString() + " variables"];
+  if (ds.n_classes) bits.push(ds.n_classes + " classes");
+  if (it.text) bits.push("intent: &ldquo;" + esc(it.text) + "&rdquo;");
   return bits.join(" &nbsp;·&nbsp; ");
 }
 
-/* ---- 표 셀 안의 막대 ----------------------------------------------------
-   수치는 1.0 근처에 몰려 있어서 0부터 그리면 모든 칸이 꽉 찬 블록이 된다.
-   열의 관측 범위로 눈금을 잡고(최솟값도 10%는 남긴다) 머리글에 범위를 적는다. */
+/* ---- in-cell bars ------------------------------------------------------
+   The metrics sit near 1.0, so drawing from zero makes every cell a full
+   block. Scale to the column's observed range (the minimum still keeps 10%)
+   and print that range in the header. */
 function colScale(values) {
   const vs = values.filter((v) => v != null && isFinite(v));
   if (!vs.length) return null;
@@ -55,7 +57,7 @@ function colScale(values) {
   return { lo: lo, hi: hi, at: (v) => 0.1 + 0.9 * (v - lo) / (hi - lo) };
 }
 
-/** 숫자 + 그 아래 막대로 채운 <td>. */
+/** A <td> holding the number with a bar under it. */
 function barTd(v, sc, color, fmt) {
   if (v == null) return '<td class="numcell"><span class="nv">—</span></td>';
   const w = sc ? Math.max(0, Math.min(1, sc.at(v))) : 0;
@@ -64,7 +66,7 @@ function barTd(v, sc, color, fmt) {
     (color || "var(--series-1)") + '"></i></span></td>';
 }
 
-/** 머리글에 그 열의 막대 눈금을 덧붙인다 — 셀과 같은 서식으로. */
+/** Append the column's bar scale to its header, in the cell's own format. */
 function scaleHead(label, sc, fmt) {
   const f = fmt || f2;
   return "<th>" + esc(label) +
@@ -77,7 +79,7 @@ function colorsOf(D) {
   return {
     T: T,
     method: (m) => T.method_colors[m] || T.other,
-    /* -1은 기타 슬롯 — 양끝을 막고 절대 순환시키지 않는다. */
+    /* -1 is the Other slot - guard both ends, never wrap. */
     cluster: (k) => (k >= 0 && k < T.categorical.length ? T.categorical[k] : T.other),
     seq: (v) => T.sequential[Math.min(T.sequential.length - 1,
                 Math.max(0, Math.round(v * (T.sequential.length - 1))))],
@@ -216,9 +218,10 @@ function centroidLabels(canvas, geom, D, colors) {
   });
 }
 
-/* ---- 확대/축소 -------------------------------------------------------
-   도메인은 플롯별이 아니라 모듈 상태 — 기본 <-> 핵심–주변을 바꿔도 같은 부분을
-   계속 본다. 표시 설정이 바뀌면 초기화한다(t-SNE의 사각형은 PCA에서 무의미). */
+/* ---- zoom --------------------------------------------------------------
+   The domain is module state, not per plot, so switching standard <-> core
+   keeps you on the same patch. It resets when the shown config changes (a
+   rectangle picked on t-SNE means nothing on PCA). */
 let zoom = null;        /* [x0, x1, y0, y1] in data coords, or null = fit all */
 let zoomPad = 0.08;     /* fraction of the selected span added on every side */
 let zoomKey = null;     /* which config the current zoom belongs to */
@@ -232,7 +235,7 @@ let zoomKey = null;     /* which config the current zoom belongs to */
 let dragMode = "zoom";  /* "zoom" | "select" */
 let selection = null;   /* Set of original row indices, or null */
 
-const ZOOM_HINT = " · 드래그 확대 / 더블클릭 복원";
+const ZOOM_HINT = " · drag to zoom / double-click to reset";
 
 function resetZoom() {
   if (!zoom) return;
@@ -240,7 +243,7 @@ function resetZoom() {
   repaintPlots();
 }
 
-/** 표시 설정이 바뀌면 확대를 버린다. */
+/** Drop the zoom when the shown config changes. */
 function syncZoomKey(D) {
   const cur = D.showing || D.best;
   const key = cur.method + "|" + paramText(cur.params);
@@ -260,7 +263,7 @@ function repaintPlots() {
   });
 }
 
-/** 산점도 캔버스에 박스 확대 + 더블클릭 초기화를 연결한다. */
+/** Wire box-select zoom and double-click reset onto a scatter canvas. */
 function attachZoom(shell, canvas, tip) {
   const band = document.createElement("div");
   band.className = "rubber";
@@ -355,12 +358,12 @@ function attachHover(canvas, tip, S, rowsFor) {
       if (d < bd) { bd = d; bi = i; }
     }
     if (bi < 0) { tip.style.opacity = 0; return; }
-    tip.innerHTML = '<div class="t-h">점 #' + (S.index ? S.index[bi] : bi) + "</div>" +
+    tip.innerHTML = '<div class="t-h">point #' + (S.index ? S.index[bi] : bi) + "</div>" +
       rowsFor(bi).map((r) => '<div class="t-r"><span>' + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></div>").join("");
     tip.style.opacity = 1;
-    /* 커서가 아니라 집힌 점 옆에 붙인다 — 반경 24px 안에서 집으므로 커서에
-       맞추면 설명이 가리키는 점에서 떨어져 보인다. 오른쪽에 자리가 없으면
-       점의 왼쪽으로 넘긴다. */
+    /* Anchor to the picked point, not the cursor: the hit radius is 24px, so
+       following the cursor detaches the tooltip from what it describes. Flip
+       to the left of the point when there is no room on the right. */
     const px = geom.px(bi), py = geom.py(bi), gap = 12;
     const tw = tip.offsetWidth;
     const left = (px + gap + tw > rect.width) ? px - gap - tw : px + gap;
@@ -371,7 +374,7 @@ function attachHover(canvas, tip, S, rowsFor) {
   canvas.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
 }
 
-/* 재렌더를 넘어 유지되는 상태 — 후보를 바꿔도 색 기준은 그대로. */
+/* State that survives a re-render - switching candidate keeps the colour mode. */
 let mode = "cluster";
 let coreCut = 0.5;
 const mounted = { scatter: null, core: null };   /* {el, D} of the live plots */
@@ -381,17 +384,17 @@ const mounted = { scatter: null, core: null };   /* {el, D} of the live plots */
    ========================================================================== */
 const P = {};
 
-/* ---- 추천 결과 --------------------------------------------------------- */
+/* ---- recommendation ---------------------------------------------------- */
 P.hero = function (el, D) {
   const C = colorsOf(D), b = D.best;
   const why = D.clusters_quality && D.clusters_quality.ari != null
-    ? "군집–클래스 일치도(ARI) " + f2(D.clusters_quality.ari)
-    : "레이블 없음";
-  const how = b.selected_by === "cql_policy" ? "CQL 정책 선택"
-                                             : "후보 " + D.candidates.length + "개 중 보상 최대";
+    ? "cluster-class agreement (ARI) " + f2(D.clusters_quality.ari)
+    : "no labels";
+  const how = b.selected_by === "cql_policy" ? "picked by the CQL policy"
+                                             : "best reward of " + D.candidates.length + " candidates";
   el.innerHTML =
     '<div class="hero">' +
-      '<div><div style="font-size:12px;color:var(--text-muted)">의도 가중 보상 R</div>' +
+      '<div><div style="font-size:12px;color:var(--text-muted)">intent-weighted reward R</div>' +
       '<div class="figure">' + f3(b.reward) + '</div></div>' +
       '<div style="flex:1;min-width:240px">' +
         '<div class="badge"><span class="dot" style="background:' + C.method(b.method) + '"></span>' +
@@ -407,7 +410,7 @@ P.tiles = function (el, D) {
   el.innerHTML = Object.keys(T.metric_labels).map((k) => {
     const v = m[k];
     const val = v == null
-      ? '<div class="v na">레이블 필요</div>'
+      ? '<div class="v na">needs labels</div>'
       : '<div class="v">' + f3(v) + '</div><div class="meter"><i style="width:' +
         (100 * v).toFixed(1) + '%"></i></div>';
     return '<div class="card tile"><div class="k">' + esc(T.metric_labels[k]) +
@@ -416,12 +419,12 @@ P.tiles = function (el, D) {
   }).join("");
 };
 
-/* ---- 모델 비교 --------------------------------------------------------- */
+/* ---- model comparison -------------------------------------------------- */
 function dotPanel(title, note, rows) {
   const live = rows.filter((r) => r.value != null);
   if (!live.length) {
     return '<div><p class="panel-title">' + esc(title) + '</p><p class="panel-note">' + esc(note) +
-      '</p><p style="font-size:12.5px;color:var(--text-muted)">레이블 없음</p></div>';
+      '</p><p style="font-size:12.5px;color:var(--text-muted)">no labels</p></div>';
   }
   const vals = live.map((r) => r.value);
   let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -432,7 +435,7 @@ function dotPanel(title, note, rows) {
 
   let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H +
           '" role="img" aria-label="' + esc(title) + '">';
-  [lo, hi].forEach((g) => {   /* 경계 두 줄만 */
+  [lo, hi].forEach((g) => {   /* just the two bounds */
     s += '<line x1="' + x(g) + '" y1="6" x2="' + x(g) + '" y2="' + (H - 18) +
          '" stroke="var(--gridline)" stroke-width="1"/>';
   });
@@ -461,10 +464,10 @@ P.compare = function (el, D) {
   D.candidates.forEach((c) => { if (!by[c.method] || c.reward > by[c.method].reward) by[c.method] = c; });
   const best = Object.values(by).sort((a, b) => b.reward - a.reward);
 
-  const panels = [dotPanel("의도 가중 보상 R", "선택 기준 · 축은 관측 범위",
+  const panels = [dotPanel("Intent-weighted reward R", "selection criterion · axis is the observed range",
     best.map((c) => ({ name: c.method.toUpperCase(), value: c.reward, color: C.method(c.method) })))];
   Object.keys(T.metric_labels).forEach((k) => {
-    panels.push(dotPanel(T.metric_labels[k], "기법별 최고 설정",
+    panels.push(dotPanel(T.metric_labels[k], "best config per method",
       best.map((c) => ({ name: c.method.toUpperCase(), value: c.metrics[k], color: C.method(c.method) }))));
   });
 
@@ -475,9 +478,9 @@ P.compare = function (el, D) {
   };
   mk.forEach((k) => { scales[k] = colScale(D.candidates.map((c) => c.metrics[k])); });
 
-  const head = "<tr><th>기법</th><th>파라미터</th>" +
+  const head = "<tr><th>Method</th><th>Parameters</th>" +
     mk.map((k) => scaleHead(T.metric_labels[k], scales[k])).join("") +
-    scaleHead("보상 R", scales.reward) + scaleHead("계산 시간(초)", scales.elapsed_sec) + "</tr>";
+    scaleHead("Reward R", scales.reward) + scaleHead("Time (s)", scales.elapsed_sec) + "</tr>";
   const rows = D.candidates.slice().sort((a, b) => b.reward - a.reward).map((c) => {
     const isBest = c.method === D.best.method && paramText(c.params) === paramText(D.best.params);
     const mc = C.method(c.method);
@@ -493,26 +496,27 @@ P.compare = function (el, D) {
     '<div class="legend">' + best.map((c) =>
       '<span><i class="dot" style="background:' + C.method(c.method) + '"></i>' + esc(c.method.toUpperCase()) + "</span>").join("") + "</div>" +
     '<div class="grid g3">' + panels.join("") + "</div>" +
-    '<div class="controls" style="margin:16px 0 0"><button class="link" data-toggle="cmp-table">표로 보기</button></div>' +
+    '<div class="controls" style="margin:16px 0 0"><button class="link" data-toggle="cmp-table">show table</button></div>' +
     '<div class="tablewrap" id="cmp-table" hidden><table><thead>' + head + "</thead><tbody>" + rows + "</tbody></table></div>";
   wireToggles(el);
 };
 
-/* ---- 후보 썸네일 ------------------------------------------------------- */
+/* ---- candidate thumbnails ---------------------------------------------- */
 P.thumbs = function (el, D, opts) {
   opts = opts || {};
   const C = colorsOf(D);
   const cur = D.showing || D.best;
   const same = (c) => c.method === cur.method && paramText(c.params) === paramText(cur.params);
-  /* 색 기준은 세션 내내 고정 — 같은 점, 같은 색, 배치만 다르다. */
+  /* The colour key is fixed for the session - same points, same colours, only
+     the layout differs. */
   const key = (D.candidates[0] && D.candidates[0].thumb && D.candidates[0].thumb.color_by) === "label"
-    ? "실제 라벨" : "군집";
-  const note = "색 = " + key + " (고정) · 테두리 = 기법" +
-    (D.interactive ? " · 클릭하면 큰 그림이 바뀝니다" : "");
+    ? "true label" : "cluster";
+  const note = "colour = " + key + " (fixed) · border = method" +
+    (D.interactive ? " · click to swap the big picture" : "");
 
   const LAYOUT = { list: "thumblist", strip: "thumbstrip" };
   el.innerHTML =
-    (opts.bare ? "" : '<p class="panel-title">후보별 임베딩 미리보기</p><p class="panel-note">' + note + "</p>") +
+    (opts.bare ? "" : '<p class="panel-title">Candidate embeddings</p><p class="panel-note">' + note + "</p>") +
     '<div class="' + (LAYOUT[opts.layout] || "grid g4") + '">' +
     D.candidates.map((c, i) =>
       '<div class="thumbcell" data-idx="' + i + '"' + (same(c) ? ' aria-current="true"' : "") +
@@ -520,7 +524,7 @@ P.thumbs = function (el, D, opts) {
       '<canvas class="thumb" data-c="' + i + '" style="border:2px solid ' + C.method(c.method) + '"></canvas>' +
       '<div style="font-size:12px;margin-top:6px"><b>' + esc(c.method.toUpperCase()) + "</b> " +
       '<span style="color:var(--text-muted)">R=' + f3(c.reward) + "</span>" +
-      (same(c) ? ' <span class="cur">· 보는 중</span>' : "") + "</div>" +
+      (same(c) ? ' <span class="cur">· showing</span>' : "") + "</div>" +
       '<div style="font-size:11.5px;color:var(--text-secondary)">' + esc(paramText(c.params)) + "</div></div>").join("") +
     "</div>";
 
@@ -540,7 +544,7 @@ P.thumbs = function (el, D, opts) {
   }
 };
 
-/* ---- 3. 탐색 효율 -------------------------------------------------------- */
+/* ---- search efficiency -------------------------------------------------- */
 P.curves = function (el, D) {
   if (!D.curves || !D.curves.series || !D.curves.series.length) return false;
   const T = D._tokens;
@@ -556,7 +560,7 @@ P.curves = function (el, D) {
   const X = (i) => L + (W - L - R) * (i / Math.max(1, nmax - 1));
   const Yc = (v) => Tp + (H - Tp - B) * (1 - (v - lo) / (hi - lo || 1));
 
-  let s = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '" role="img" aria-label="탐색 곡선">';
+  let s = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '" role="img" aria-label="search curves">';
   for (let t = 0; t <= 4; t++) {
     const v = lo + (hi - lo) * t / 4, y = Yc(v);
     s += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="var(--gridline)" stroke-width="1"/>';
@@ -566,7 +570,7 @@ P.curves = function (el, D) {
   for (let i = 0; i < nmax; i += Math.max(1, Math.ceil(nmax / 10))) {
     s += '<text x="' + X(i) + '" y="' + (H - B + 18) + '" font-size="11" text-anchor="middle" fill="var(--text-muted)">' + (i + 1) + "</text>";
   }
-  s += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 6) + '" font-size="11.5" text-anchor="middle" fill="var(--text-muted)">평가 예산(누적 평가 횟수)</text>';
+  s += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 6) + '" font-size="11.5" text-anchor="middle" fill="var(--text-muted)">evaluations (cumulative)</text>';
 
   series.forEach((se) => {
     s += '<path d="' + se.values.map((v, i) => (i ? "L" : "M") + X(i) + " " + Yc(v)).join(" ") +
@@ -595,7 +599,7 @@ P.curves = function (el, D) {
   });
   s += "</svg>";
 
-  const head = "<tr><th>평가 횟수</th>" + series.map((x) => "<th>" + esc(x.label || x.name) + "</th>").join("") + "</tr>";
+  const head = "<tr><th>Evaluations</th>" + series.map((x) => "<th>" + esc(x.label || x.name) + "</th>").join("") + "</tr>";
   let body = "";
   for (let i = 0; i < nmax; i++) {
     body += "<tr><td>" + (i + 1) + "</td>" +
@@ -605,13 +609,13 @@ P.curves = function (el, D) {
     '<div class="legend">' + series.map((x) =>
       '<span><i class="dot" style="background:' + color(x.name) + '"></i>' + esc(x.label || x.name) + "</span>").join("") + "</div>" +
     s +
-    '<div class="controls" style="margin:16px 0 0"><button class="link" data-toggle="curve-table">표로 보기</button></div>' +
+    '<div class="controls" style="margin:16px 0 0"><button class="link" data-toggle="curve-table">show table</button></div>' +
     '<div class="tablewrap" id="curve-table" hidden><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
   wireToggles(el);
   return true;
 };
 
-/* ---- 4a. 기본 산점도 ----------------------------------------------------- */
+/* ---- standard scatter ---------------------------------------------------- */
 P.scatter = function (el, D) {
   mounted.scatter = { el: el, D: D };
   const C = colorsOf(D), S = D.scatter;
@@ -621,7 +625,7 @@ P.scatter = function (el, D) {
   el.innerHTML =
     '<div class="legend" data-slot="legend"></div>' +
     '<div class="scatter-shell"><canvas class="scatter" data-slot="canvas"></canvas>' +
-    '<button class="zoomreset" data-slot="zr" type="button" hidden>전체 보기</button>' +
+    '<button class="zoomreset" data-slot="zr" type="button" hidden>reset zoom</button>' +
     '<div class="tooltip" data-slot="tip"></div></div>' +
     '<p class="axis-note" data-slot="note"></p>';
 
@@ -632,10 +636,10 @@ P.scatter = function (el, D) {
   el.querySelector("[data-slot=zr]").addEventListener("click", resetZoom);
   attachZoom(shell, cv, el.querySelector("[data-slot=tip]"));
   attachHover(cv, el.querySelector("[data-slot=tip]"), S, (i) => {
-    const rows = [["군집", "C" + S.cluster[i]]];
-    if (S.label) rows.push(["실제 라벨", S.label[i]]);
-    rows.push(["이웃 보존율", pct(S.reliability[i])]);
-    if (S.core) rows.push(["군집 핵심도", f2(S.core[i])]);
+    const rows = [["cluster", "C" + S.cluster[i]]];
+    if (S.label) rows.push(["true label", S.label[i]]);
+    rows.push(["neighbours kept", pct(S.reliability[i])]);
+    if (S.core) rows.push(["cluster coreness", f2(S.core[i])]);
     return rows;
   });
 
@@ -665,37 +669,37 @@ P.scatter = function (el, D) {
     if (mode === "cluster") {
       legend.innerHTML = D.clusters.map((c) =>
         '<span><i class="dot" style="background:' + C.cluster(c.id) + '"></i>C' + c.id +
-        ' <span style="color:var(--text-muted)">' + c.size.toLocaleString() + "개</span></span>").join("");
-      note.textContent = "번호는 크기순(C0부터), 산점도 위에 직접 표기";
+        ' <span style="color:var(--text-muted)">' + c.size.toLocaleString() + "</span></span>").join("");
+      note.textContent = "numbered by size from C0, drawn on the plot";
     } else if (mode === "label") {
       legend.innerHTML = (D.label_slots || []).map((l, i) =>
         '<span><i class="dot" style="background:' + C.T.categorical[i] + '"></i>' + esc(l) + "</span>").join("") +
-        (D.label_other ? '<span><i class="dot" style="background:' + C.T.other + '"></i>기타 ' + D.label_other + "개 클래스</span>" : "");
-      note.textContent = "상위 8개 클래스만 색, 나머지는 기타(회색)";
+        (D.label_other ? '<span><i class="dot" style="background:' + C.T.other + '"></i>other ' + D.label_other + " classes</span>" : "");
+      note.textContent = "top 8 classes get a colour, the rest fold into grey";
     } else {
-      legend.innerHTML = '<span style="color:var(--text-secondary)">이웃 보존율 0</span>' +
+      legend.innerHTML = '<span style="color:var(--text-secondary)">neighbours kept 0</span>' +
         '<span class="ramp">' + C.T.sequential.map((c) => '<i style="background:' + c + '"></i>').join("") +
         '</span><span style="color:var(--text-secondary)">1</span>';
-      note.textContent = "옅은 점 주변의 거리는 신뢰할 수 없음";
+      note.textContent = "distances around pale points are not reliable";
     }
-    note.textContent += " · 드래그 확대 / 더블클릭 복원";
+    note.textContent += ZOOM_HINT;
   }
   cv._paint = paint;
   paint();
   observeResize(el, cv);
 };
 
-/* ---- 핵심–주변 산점도 -------------------------------------------------- */
+/* ---- core / edge scatter ------------------------------------------------ */
 P.corePlot = function (el, D) {
   mounted.core = { el: el, D: D };
   const C = colorsOf(D), S = D.scatter;
-  if (!S.core) { el.innerHTML = '<p class="panel-note">핵심도 없음</p>'; return; }
+  if (!S.core) { el.innerHTML = '<p class="panel-note">no coreness data</p>'; return; }
   syncZoomKey(D);
 
   el.innerHTML =
     '<div class="legend" data-slot="legend"></div>' +
     '<div class="scatter-shell"><canvas class="scatter" data-slot="canvas"></canvas>' +
-    '<button class="zoomreset" data-slot="zr" type="button" hidden>전체 보기</button>' +
+    '<button class="zoomreset" data-slot="zr" type="button" hidden>reset zoom</button>' +
     '<div class="tooltip" data-slot="tip"></div></div>' +
     '<p class="axis-note" data-slot="note"></p>';
 
@@ -703,14 +707,15 @@ P.corePlot = function (el, D) {
   el.querySelector("[data-slot=zr]").addEventListener("click", resetZoom);
   attachZoom(el.querySelector(".scatter-shell"), cv, el.querySelector("[data-slot=tip]"));
   attachHover(cv, el.querySelector("[data-slot=tip]"), S, (i) => {
-    const rows = [["군집", "C" + S.cluster[i]], ["군집 핵심도", f3(S.core[i])]];
-    if (S.label) rows.push(["실제 라벨", S.label[i]]);
-    rows.push(["판정", S.core[i] < coreCut ? "주변부" : "핵심"]);
+    const rows = [["cluster", "C" + S.cluster[i]], ["cluster coreness", f3(S.core[i])]];
+    if (S.label) rows.push(["true label", S.label[i]]);
+    rows.push(["verdict", S.core[i] < coreCut ? "edge" : "core"]);
     return rows;
   });
 
   function paint() {
-    /* 고차원 거리는 좁은 범위에 몰린다 — 관측 범위로 늘려 쓰고 경계를 캡션에 적는다. */
+    /* High-dimensional distances concentrate: stretch to the observed range and
+       print the real bounds in the caption. */
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < S.core.length; i++) {
       if (S.core[i] < lo) lo = S.core[i];
@@ -720,15 +725,15 @@ P.corePlot = function (el, D) {
     const t = (i) => (S.core[i] - lo) / span;
 
     const colors = S.cluster.map(C.cluster);
-    /* 흐린 점부터 그려서 핵심이 위에 오게 한다. */
+    /* Faint marks first so the cores end up on top. */
     const order = S.core.map((_, i) => i).sort((a, b) => S.core[a] - S.core[b]);
     cv._geom = drawPoints(cv, S, colors, {
       pad: 22, order: order, domain: zoom,
       styleFor: (i) => {
         const u = t(i);
         return S.core[i] < coreCut
-          ? { r: 1.2 + 0.8 * u, alpha: 0.12 + 0.18 * u }    /* 주변부 */
-          : { r: 2.6 + 3.4 * u, alpha: 0.55 + 0.42 * u };   /* 핵심 */
+          ? { r: 1.2 + 0.8 * u, alpha: 0.12 + 0.18 * u }    /* edge */
+          : { r: 2.6 + 3.4 * u, alpha: 0.55 + 0.42 * u };   /* core */
       },
     });
     centroidLabels(cv, cv._geom, D, C);
@@ -738,31 +743,31 @@ P.corePlot = function (el, D) {
     for (let i = 0; i < S.core.length; i++) if (S.core[i] < coreCut) below++;
     el.querySelector("[data-slot=legend]").innerHTML =
       '<span><i class="dot" style="width:14px;height:14px;background:var(--text-muted)"></i>' +
-      '핵심 (크고 선명)</span>' +
+      'core (large, solid)</span>' +
       '<span><i class="dot" style="width:5px;height:5px;background:var(--text-muted);opacity:.3"></i>' +
-      '주변부 (작고 흐리게) · ' + below.toLocaleString() + "개 " +
+      'edge (small, faint) · ' + below.toLocaleString() + " " +
       '<span style="color:var(--text-muted)">(' + pct(below / S.core.length) + ")</span></span>" +
-      '<span style="color:var(--text-muted)">기준 ' + f2(coreCut) + " · 관측 범위 " +
+      '<span style="color:var(--text-muted)">cutoff ' + f2(coreCut) + " · observed " +
       f2(lo) + "–" + f2(hi) + "</span>";
     el.querySelector("[data-slot=note]").textContent =
-      "핵심도 = 원본 " + D.dataset.d + "차원에서 자기 군집 중심 대비 가장 가까운 다른 중심까지의 거리" +
-      " · 드래그 확대 / 더블클릭 복원";
+      "coreness = distance to its own cluster centre vs the nearest other centre, in the original " +
+      D.dataset.d + " dimensions" + ZOOM_HINT;
   }
   cv._paint = paint;
   paint();
   observeResize(el, cv);
 };
 
-/* ---- 군집 카드 / 표 ---------------------------------------------------- */
+/* ---- cluster cards / table ---------------------------------------------- */
 P.clusterCards = function (el, D) {
   const C = colorsOf(D);
   const maxEff = Math.max(0.5, ...D.clusters.flatMap((c) => c.top_features.map((f) => Math.abs(f.effect))));
   el.innerHTML = D.clusters.map((c) => {
     const meta = [
-      c.size.toLocaleString() + "개 (" + pct(c.share) + ")",
-      c.purity != null ? "주 클래스 " + esc(c.dominant_label) + " · 순도 " + pct(c.purity) : null,
-      "이웃 보존율 " + pct(c.reliability),
-      c.core != null ? "평균 핵심도 " + f2(c.core) : null,
+      c.size.toLocaleString() + " (" + pct(c.share) + ")",
+      c.purity != null ? "mostly " + esc(c.dominant_label) + " · purity " + pct(c.purity) : null,
+      "neighbours kept " + pct(c.reliability),
+      c.core != null ? "mean coreness " + f2(c.core) : null,
     ].filter(Boolean).join(" · ");
     const feats = c.top_features.map((f) => {
       const w = Math.min(50, 50 * Math.abs(f.effect) / maxEff), up = f.effect >= 0;
@@ -771,10 +776,10 @@ P.clusterCards = function (el, D) {
         w.toFixed(1) + "%;background:" + (up ? C.T.diverging.high : C.T.diverging.low) + '"></i></span>' +
         '<span class="fval">' + (up ? "+" : "") + f2(f.effect) + "</span></div>";
     }).join("");
-    return '<div class="ccard"><h3><span class="dot" style="background:' + C.cluster(c.id) + '"></span>군집 C' + c.id +
-      '<span class="chip">실루엣 ' + f2(c.silhouette) + "</span></h3>" +
+    return '<div class="ccard"><h3><span class="dot" style="background:' + C.cluster(c.id) + '"></span>Cluster C' + c.id +
+      '<span class="chip">silhouette ' + f2(c.silhouette) + "</span></h3>" +
       '<div class="meta">' + meta + "</div>" +
-      '<div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">대표 변수 (전체 평균 대비 σ)</div>' +
+      '<div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">top variables (σ from the overall mean)</div>' +
       feats + "</div>";
   }).join("");
 };
@@ -794,11 +799,11 @@ P.clusterTable = function (el, D) {
   const P1 = (v) => pct(v);
 
   const N0 = (v) => Math.round(v).toLocaleString();
-  const head = "<tr><th>군집</th>" + scaleHead("크기", sc.size, N0) + "<th>비중</th>" +
-    (hasLab ? "<th>주 클래스</th>" + scaleHead("순도", sc.purity, P1) : "") +
-    scaleHead("실루엣", sc.silhouette) + scaleHead("이웃 보존율", sc.reliability, P1) +
-    scaleHead("평균 핵심도", sc.core) + scaleHead("주변부 비율", sc.periphery, P1) +
-    '<th style="text-align:left">대표 변수</th></tr>';
+  const head = "<tr><th>Cluster</th>" + scaleHead("Size", sc.size, N0) + "<th>Share</th>" +
+    (hasLab ? "<th>Main class</th>" + scaleHead("Purity", sc.purity, P1) : "") +
+    scaleHead("Silhouette", sc.silhouette) + scaleHead("Neighbours kept", sc.reliability, P1) +
+    scaleHead("Mean coreness", sc.core) + scaleHead("Edge share", sc.periphery, P1) +
+    '<th style="text-align:left">Top variables</th></tr>';
   const body = D.clusters.map((c) => {
     const cc = C.cluster(c.id);
     return '<tr><td><span class="swatch" style="background:' + cc + '"></span>C' + c.id + "</td>" +
@@ -813,32 +818,32 @@ P.clusterTable = function (el, D) {
       esc(c.top_features.slice(0, 3).map((f) => f.name + (f.effect >= 0 ? " ↑" : " ↓")).join(", ")) +
       "</td></tr>";
   }).join("");
-  el.innerHTML = '<p class="panel-title">군집 요약 표</p>' +
+  el.innerHTML = '<p class="panel-title">Cluster summary</p>' +
     '<div class="tablewrap"><table><thead>' + head + "</thead><tbody>" + body + "</tbody></table></div>";
 };
 
-/* ---- 데이터 분석 ------------------------------------------------------- */
+/* ---- data profile -------------------------------------------------------- */
 P.dataset = function (el, D) {
   const ds = D.dataset, q = D.clusters_quality || {};
   const tiles = [
-    ["샘플 수", ds.n.toLocaleString(), "전처리 후 · 최대 5,000개 층화 표본"],
-    ["원본 차원", ds.d.toLocaleString(), ds.d + "차원 → 2차원"],
-    ["95% 분산 차원", ds.intrinsic_dim_95, "2에 가까우면 PCA로 충분"],
-    ["군집–클래스 일치도", q.ari != null ? f2(q.ari) : "—", "ARI · 1이면 군집 = 클래스"],
+    ["Samples", ds.n.toLocaleString(), "after preprocessing · max 5,000 stratified"],
+    ["Original dimensions", ds.d.toLocaleString(), ds.d + "-D → 2-D"],
+    ["Dims for 95% variance", ds.intrinsic_dim_95, "near 2 means PCA is enough"],
+    ["Cluster-class agreement", q.ari != null ? f2(q.ari) : "—", "ARI · 1 means cluster = class"],
   ];
   const cc = ds.class_counts;
   const dist = cc && cc.length
-    ? '<p class="panel-title">클래스 분포</p><p class="panel-note">불균형 ' +
-      f2(ds.imbalance) + "배 — 클 수록 kNN 정확도가 과대평가된다.</p>" +
+    ? '<p class="panel-title">Class balance</p><p class="panel-note">imbalance ' +
+      f2(ds.imbalance) + "× — the larger it is, the more kNN accuracy is flattered.</p>" +
       (function () {
         const max = Math.max(...cc.map((r) => r[1]));
         return cc.map((r) =>
           '<div class="frow" style="grid-template-columns:minmax(0,1fr) 220px 64px">' +
-          '<span class="fname">클래스 ' + esc(r[0]) + "</span>" +
+          '<span class="fname">class ' + esc(r[0]) + "</span>" +
           '<span class="meter" style="margin:0"><i style="width:' + (100 * r[1] / max).toFixed(1) + '%"></i></span>' +
           '<span class="fval">' + r[1].toLocaleString() + "</span></div>").join("");
       })()
-    : '<p class="panel-title">클래스 분포</p><p class="panel-note">레이블 없음 — kNN 가중치는 나머지 지표로 재분배된다.</p>';
+    : '<p class="panel-title">Class balance</p><p class="panel-note">no labels — the kNN weight is redistributed over the other metrics.</p>';
 
   el.innerHTML =
     '<div class="grid g4">' + tiles.map((t) =>
@@ -847,28 +852,28 @@ P.dataset = function (el, D) {
     '<div class="card" style="margin-top:16px">' + dist + "</div>";
 };
 
-/** 수치가 기준을 넘을 때만 나오는 경고. */
+/** Warnings, only when the numbers earn them. */
 P.warnings = function (el, D) {
   const q = D.clusters_quality || {};
   let html = "";
   if (q.low_reliability_share > 0.25) {
-    html += '<div class="warnbox"><b>주의</b> 전체 점의 ' + pct(q.low_reliability_share) +
-      '가 원본 이웃의 절반 이상을 잃었습니다. 군집 사이의 거리는 해석하지 마세요.</div>';
+    html += '<div class="warnbox"><b>Caution</b> ' + pct(q.low_reliability_share) +
+      ' of points lost more than half their original neighbours. Do not read distances between clusters.</div>';
   }
   if (q.periphery_share > 0.3) {
-    html += '<div class="warnbox"><b>주의</b> 전체 점의 ' + pct(q.periphery_share) +
-      '가 원본에서 다른 군집 중심에 더 가깝습니다. 핵심–주변 보기로 확인하세요.</div>';
+    html += '<div class="warnbox"><b>Caution</b> ' + pct(q.periphery_share) +
+      ' of points sit closer to another cluster centre in the original. Check the core / edge view.</div>';
   }
   el.innerHTML = html;
   return !!html;
 };
 
-/* ---- 스튜디오가 직접 배치하는 컨트롤 --------------------------------- */
+/* ---- controls the studio places itself ---------------------------------- */
 P.colorModes = function (el, D) {
-  const opts = [["cluster", "군집"], ["label", "실제 라벨"], ["reliability", "이웃 보존율"]];
+  const opts = [["cluster", "Cluster"], ["label", "True label"], ["reliability", "Neighbours kept"]];
   el.innerHTML = opts.map(([m, label]) =>
     '<button class="seg" data-mode="' + m + '" aria-pressed="' + (m === mode) + '"' +
-    (m === "label" && !D.scatter.label ? " disabled title=\"레이블 없음\"" : "") +
+    (m === "label" && !D.scatter.label ? " disabled title=\"no labels\"" : "") +
     ">" + label + "</button>").join("");
   el.querySelectorAll("[data-mode]").forEach((b) =>
     b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -880,12 +885,12 @@ function wireToggles(root) {
     b.addEventListener("click", () => {
       const t = root.querySelector("#" + b.dataset.toggle);
       t.hidden = !t.hidden;
-      b.textContent = t.hidden ? "표로 보기" : "표 접기";
+      b.textContent = t.hidden ? "show table" : "hide table";
     });
   });
 }
 
-/** 박스 크기가 바뀌면 다시 그린다. */
+/** Repaint when the box changes size. */
 function observeResize(el, cv) {
   if (cv._ro) cv._ro.disconnect();
   let raf;
@@ -912,39 +917,39 @@ function setCoreCut(v) {
 }
 
 /* ==========================================================================
-   한 열 스택 (정적 리포트)
+   The one-column stack (static report)
    ========================================================================== */
 const SKELETON = `
   <section>
-    <h2>추천 결과</h2>
-    <p class="lede">의도를 지표 가중치로 바꾼 뒤 가중 보상 R이 가장 높은 조합.</p>
+    <h2>Recommendation</h2>
+    <p class="lede">The combination with the highest weighted reward R, after turning the intent into metric weights.</p>
     <div class="card" id="p-hero"></div>
     <div class="grid g4" id="p-tiles" style="margin-top:16px"></div>
   </section>
   <section>
-    <h2>모델 비교</h2>
-    <p class="lede">후보 조합별 지표. 같은 색은 끝까지 같은 기법이다.</p>
+    <h2>Model comparison</h2>
+    <p class="lede">Metrics per candidate. The same colour is always the same method.</p>
     <div class="card" id="p-compare"></div>
     <div class="card" id="p-thumbs" style="margin-top:16px"></div>
   </section>
   <section id="s-curves" hidden>
-    <h2>탐색 효율</h2>
-    <p class="lede">같은 평가 예산에서 탐색 방식별 best-so-far 보상.</p>
+    <h2>Search efficiency</h2>
+    <p class="lede">Best-so-far reward per search method, on the same evaluation budget.</p>
     <div class="card" id="p-curves"></div>
   </section>
   <section>
-    <h2>군집 설명</h2>
-    <p class="lede">눈에 보이는 군집이 어떤 변수 때문에 생겼는지, 그 위치를 믿어도 되는지.</p>
+    <h2>Cluster explanation</h2>
+    <p class="lede">Which variables make the visible clusters, and whether their positions can be trusted.</p>
     <div class="card">
-      <div class="controls" role="group" aria-label="색 기준">
-        <span style="font-size:12.5px;color:var(--text-muted);margin-right:4px">색 기준</span>
+      <div class="controls" role="group" aria-label="colour by">
+        <span style="font-size:12.5px;color:var(--text-muted);margin-right:4px">colour by</span>
         <span id="p-modes" style="display:contents"></span>
       </div>
       <div id="p-scatter"></div>
     </div>
     <div class="card" style="margin-top:16px">
-      <p class="panel-title">핵심–주변 보기</p>
-      <p class="panel-note">같은 임베딩에 원본 공간 기준 <b>군집 핵심도</b>로 크기·투명도를 준 그림.</p>
+      <p class="panel-title">Core / edge view</p>
+      <p class="panel-note">The same embedding, with size and opacity set by <b>cluster coreness</b> measured in the original space.</p>
       <div id="p-core"></div>
     </div>
     <div class="grid g2" id="p-cards" style="margin-top:16px"></div>
@@ -952,8 +957,8 @@ const SKELETON = `
     <div id="p-warn"></div>
   </section>
   <section>
-    <h2>데이터 분석</h2>
-    <p class="lede">결과를 어디까지 믿을지 가늠하는 데이터 자체의 성질.</p>
+    <h2>Data profile</h2>
+    <p class="lede">Properties of the data itself, for judging how far to trust the result.</p>
     <div id="p-dataset"></div>
   </section>
 `;
@@ -988,7 +993,7 @@ return {
   getSelection: () => selection,
   clearSelection: () => { selection = null; repaintPlots(); },
   reward: reward, summary: summary, paramText: paramText,
-  /* tests/test_zoom_math.js용 — 페이지 API는 아니다 */
+  /* exported for tests/test_zoom_math.js - not part of the page API */
   _fitTransform: fitTransform, _zoomDomain: zoomDomain,
 };
 })();

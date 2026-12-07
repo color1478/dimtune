@@ -78,7 +78,7 @@ def test_state_and_env(ds, tmp_path):
 
 
 def test_intent_rule_based():
-    w = RuleBasedExtractor().extract("군집이 잘 나뉘어 보이게 해줘")
+    w = RuleBasedExtractor().extract("make the clusters clearly separated")
     assert abs(sum(w.values()) - 1.0) < 1e-9
     assert w["knn_accuracy"] == max(w.values())
 

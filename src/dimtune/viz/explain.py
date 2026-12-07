@@ -18,7 +18,7 @@ non-expert actually has:
        its own cluster's centre than to the nearest rival centre. A point can
        land deep inside a blob on screen and still be peripheral in the real
        data — that gap is invisible on an ordinary scatter plot, and it is what
-       the 핵심–주변 view encodes as size and opacity.
+       the core/edge view encodes as size and opacity.
 
 Everything here operates on the preprocessed X (docs/DESIGN.md S1 -> imputed,
 standardized), so a cluster mean is already an effect size in standard
@@ -131,7 +131,7 @@ def core_score(X: np.ndarray, clusters: np.ndarray) -> np.ndarray:
 
     Deliberately computed on X and not on the 2-D embedding: a projection can
     park a point in the middle of a blob it does not belong to, and the whole
-    point of the 핵심–주변 view is to expose exactly that. Centroids (O(n·k·d))
+    point of the core/edge view is to expose exactly that. Centroids (O(n*k*d))
     rather than full silhouette (O(n²·d)) keep it interactive on 5,000 points
     of 1,776 dimensions.
     """
@@ -252,7 +252,7 @@ def explain_clusters(
         "low_reliability_share": float(np.mean(reliability < 0.5)),
         "mean_core": float(core.mean()),
         "periphery_share": float(np.mean(core < 0.5)),
-        # the encoding range for the 핵심–주변 view: high-dimensional distances
+        # the encoding range for the core/edge view: high-dimensional distances
         # concentrate, so the observed span is narrow and must be stated
         "core_range": [float(core.min()), float(core.max())],
     }
@@ -391,7 +391,7 @@ def feature_relations(
 def describe_dataset(
     X: np.ndarray, y: Optional[np.ndarray] = None, name: str = "", meta: Optional[dict] = None
 ) -> dict:
-    """Summary stats behind the report's "데이터 분석" panel."""
+    """Summary stats behind the report's data-profile panel."""
     n, d = X.shape
     out = {
         "name": name,

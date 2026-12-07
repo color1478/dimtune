@@ -146,7 +146,7 @@ def test_build_payload_and_report(ds, tmp_path):
     weights = normalize_weights({})
     payload = build_payload(
         ds, weights, cache,
-        intent_text="구조를 보고 싶어",
+        intent_text="I want to see the structure",
         candidates=[("pca", {})],
         max_points=100,
         thumb_points=50,

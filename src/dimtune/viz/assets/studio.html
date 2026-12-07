@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DimTune 스튜디오</title>
+<title>DimTune studio</title>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/assets/viz.css">
 <link rel="stylesheet" href="/assets/studio.css">
@@ -19,36 +19,36 @@
   <div class="col leftcol">
 
     <section class="panel" id="panelA">
-      <h2 class="ph">분석 설정</h2>
+      <h2 class="ph">Setup</h2>
 
       <div class="step">
-        <div class="lbl"><i class="sno">1</i>어떤 데이터를 볼까요</div>
-        <div class="controls" role="group" aria-label="데이터 소스">
-          <button class="seg" data-src="builtin" aria-pressed="true">준비된 데이터셋</button>
-          <button class="seg" data-src="upload" aria-pressed="false">내 CSV</button>
+        <div class="lbl"><i class="sno">1</i>Which data</div>
+        <div class="controls" role="group" aria-label="data source">
+          <button class="seg" data-src="builtin" aria-pressed="true">Built-in</button>
+          <button class="seg" data-src="upload" aria-pressed="false">My CSV</button>
         </div>
         <div id="src-builtin">
-          <select id="ds-select" aria-label="데이터셋"></select>
+          <select id="ds-select" aria-label="dataset"></select>
         </div>
         <div id="src-upload" hidden>
           <input type="file" id="csv" accept=".csv,text/csv">
-          <input type="text" id="label-col" placeholder="라벨 컬럼 (선택)">
+          <input type="text" id="label-col" placeholder="label column (optional)">
         </div>
       </div>
 
       <div class="step">
-        <div class="lbl"><i class="sno">2</i>무엇이 궁금한가요</div>
+        <div class="lbl"><i class="sno">2</i>What do you want to see</div>
         <div class="chips" id="intent-examples"></div>
-        <input type="text" id="intent" placeholder="직접 입력: 군집이 잘 보이게 해줘">
+        <input type="text" id="intent" placeholder="type your own: make the clusters stand out">
       </div>
 
       <div class="step" id="stepW">
-        <div class="lbl"><i class="sno">3</i>점수 기준 <span id="w-summary"></span></div>
+        <div class="lbl"><i class="sno">3</i>Scoring weights <span id="w-summary"></span></div>
         <div id="sliders"></div>
-        <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
+        <button class="link" id="reset-w">recompute from the sentence</button>
       </div>
 
-      <button class="primary" id="run"><span id="run-label">보기</span><span id="run-count"></span></button>
+      <button class="primary" id="run"><span id="run-label">Show</span><span id="run-count"></span></button>
       <div class="runstatus">
         <div class="progress" id="progress" hidden>
           <div class="bar"><i id="bar-fill"></i></div>
@@ -60,32 +60,32 @@
 
     <section class="panel" id="panelAdv">
       <details id="adv">
-        <summary>고급 설정</summary>
+        <summary>Advanced</summary>
 
         <div class="advsec">
-          <div class="lbl">비교할 기법</div>
+          <div class="lbl">Methods to compare</div>
           <div class="checks" id="method-checks"></div>
           <div class="row2">
-            <label class="inline">기법당
+            <label class="inline">per method
               <select id="per-method">
-                <option value="4">4개</option>
-                <option value="8" selected>8개</option>
-                <option value="12">12개</option>
-                <option value="99">전체</option>
+                <option value="4">4</option>
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+                <option value="99">all</option>
               </select>
             </label>
             <label class="inline" id="policy-wrap" hidden>
               <input type="checkbox" id="use-policy" checked>
-              <span><b>RL 예측</b></span>
+              <span><b>RL prediction</b></span>
             </label>
           </div>
         </div>
 
         <div class="advsec" id="advE">
-          <div class="lbl">설정 직접 추가</div>
-          <label class="inline">기법 <select id="ex-method"></select></label>
+          <div class="lbl">Add a config by hand</div>
+          <label class="inline">method <select id="ex-method"></select></label>
           <div id="ex-params"></div>
-          <button class="secondary" id="ex-run">평가해서 후보에 추가</button>
+          <button class="secondary" id="ex-run">evaluate and add</button>
         </div>
 
       </details>
@@ -94,34 +94,34 @@
 
   <main class="col centercol">
     <section class="panel" id="panelB">
-      <h2 class="ph">차원 축소 결과</h2>
+      <h2 class="ph">Projection</h2>
 
       <div class="figtools" id="figtools" hidden>
-        <span class="controls" role="group" aria-label="보기 전환">
-          <button class="seg" data-view="main" aria-pressed="true">기본 보기</button>
-          <button class="seg" data-view="core" aria-pressed="false">핵심–주변</button>
+        <span class="controls" role="group" aria-label="view">
+          <button class="seg" data-view="main" aria-pressed="true">Standard</button>
+          <button class="seg" data-view="core" aria-pressed="false">Core / edge</button>
         </span>
         <span class="tsep"></span>
-        <span class="tlbl">색 기준</span>
+        <span class="tlbl">colour by</span>
         <span class="controls" id="color-modes"></span>
         <span class="tsep"></span>
-        <span class="controls" id="drag-modes" role="group" aria-label="드래그 동작">
-          <button class="seg" data-drag="zoom" aria-pressed="true" title="드래그한 범위로 확대 · 더블클릭 = 전체 보기">드래그 = 확대</button>
-          <button class="seg" data-drag="select" aria-pressed="false" title="드래그한 범위의 점을 선택 — 다른 설정으로 바꿔도 같은 점이 표시됨">선택</button>
+        <span class="controls" id="drag-modes" role="group" aria-label="drag action">
+          <button class="seg" data-drag="zoom" aria-pressed="true" title="drag to zoom into that range; double-click resets">Drag = zoom</button>
+          <button class="seg" data-drag="select" aria-pressed="false" title="drag to select points; the same points stay marked across configs">Select</button>
         </span>
         <span class="tsep"></span>
         <span class="controls">
-          <button class="seg" id="interp-open" disabled>한 줄 정리</button>
+          <button class="seg" id="interp-open" disabled>Summary</button>
         </span>
-        <label class="ph-opt" id="corecut-wrap" hidden>주변부 기준
+        <label class="ph-opt" id="corecut-wrap" hidden>edge cutoff
           <input type="range" id="core-cut" min="0" max="1" step="0.01" value="0.5">
           <output id="core-cut-v">0.50</output>
         </label>
       </div>
 
       <div class="empty" id="empty">
-        <p><b>보기</b>를 누르면 여러 차원 축소 설정을 비교합니다.<br>
-          오른쪽에는 그 전에도 데이터 자체의 분포와 관계가 보입니다.</p>
+        <p>Press <b>Show</b> to compare several projection settings.<br>
+          The panels on the right show the data itself even before that.</p>
       </div>
 
       <div class="figbox" id="figbox" hidden>
@@ -143,23 +143,23 @@
 
   <aside class="col rightcol" id="panelD">
     <section class="panel">
-      <h2 class="ph" id="ph-data" hidden>이 데이터 읽기</h2>
+      <h2 class="ph" id="ph-data" hidden>Reading this data</h2>
 
-      <h3 class="sh" id="sh-prof" hidden>군집 성격
-        <select id="prof-sort" class="sh-sel" aria-label="정렬">
-          <option value="abs">치우침 큰 순</option>
-          <option value="high">높은 순</option>
-          <option value="low">낮은 순</option>
-          <option value="name">변수 이름순</option>
-          <option value="cluster">군집별</option>
+      <h3 class="sh" id="sh-prof" hidden>Cluster character
+        <select id="prof-sort" class="sh-sel" aria-label="sort">
+          <option value="abs">largest shift</option>
+          <option value="high">highest</option>
+          <option value="low">lowest</option>
+          <option value="name">variable name</option>
+          <option value="cluster">by cluster</option>
         </select></h3>
-      <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
+      <div id="dprofile"></div>
 
-      <h3 class="sh" id="sh-hist" hidden>변수 분포
-        <select id="feat-pick" class="sh-sel" aria-label="변수"></select></h3>
+      <h3 class="sh" id="sh-hist" hidden>Variable distribution
+        <select id="feat-pick" class="sh-sel" aria-label="variable"></select></h3>
       <div id="dhist"></div>
 
-      <h3 class="sh" id="sh-corr" hidden>가장 센 관계</h3>
+      <h3 class="sh" id="sh-corr" hidden>Strongest relations</h3>
       <div id="dcorr"></div>
 
     </section>
@@ -167,27 +167,27 @@
 
   <aside class="col candcol" id="panelCand">
     <section class="panel" id="strip">
-      <h2 class="ph" id="ph-cand" hidden>후보 설정
-        <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
+      <h2 class="ph" id="ph-cand" hidden>Candidates
+        <button class="link ph-act" id="cmp-open" hidden>Compare picked</button>
       </h2>
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
 
-      <h3 class="sh" id="sh-grid" hidden>변수 간 관계
-        <button class="link ph-act" id="corr-big">크게 보기</button></h3>
+      <h3 class="sh" id="sh-grid" hidden>Variable correlations
+        <button class="link ph-act" id="corr-big">Enlarge</button></h3>
       <div id="corrgrid"></div>
     </section>
   </aside>
 
 </div>
 
-<!-- 자세히 보기 오버레이 -->
+<!-- detail overlay -->
 <div class="overlay" id="overlay" hidden>
   <div class="overlay-card">
     <header class="overlay-head">
-      <b id="overlay-title">자세히 보기</b>
+      <b id="overlay-title">Details</b>
       <span class="hint" id="overlay-sub"></span>
-      <button class="secondary" id="overlay-close">닫기 ✕</button>
+      <button class="secondary" id="overlay-close">Close ✕</button>
     </header>
     <div class="overlay-body viz-root" id="overlay-body"></div>
   </div>

@@ -3,7 +3,7 @@
 Run:  uvicorn api.main:app --reload   ->  http://localhost:8000
 
 Pages
-    GET  /                 DimTune 스튜디오 — the one-page interactive app
+    GET  /                 DimTune studio - the one-page interactive app
 Service endpoints (docs/DESIGN.md §7)
     POST /intent           natural language -> metric weights
     POST /analyze          CSV upload + intent -> tuned embedding + metrics
@@ -108,7 +108,7 @@ def _dataset_from_csv(raw: bytes, filename: str, label_column: str) -> Dataset:
         y = df.pop(label_column).to_numpy()
     num = df.select_dtypes(include=[np.number])
     if num.shape[1] < 2:
-        raise HTTPException(400, "숫자형 열이 2개 미만입니다 — 차원 축소를 할 수 없습니다.")
+        raise HTTPException(400, "Fewer than two numeric columns - nothing to reduce.")
     X, y = preprocess(num.to_numpy(), y)
     return Dataset(
         name=f"upload:{filename}", X=X, y=y,
@@ -160,7 +160,7 @@ async def report(
 ) -> HTMLResponse:
     """The same tuning run as /analyze, returned as the static HTML report.
 
-    `per_method` controls how many grid configs enter the 모델 비교 panel —
+    `per_method` controls how many grid configs enter the model-comparison panel —
     every extra config is a real DR run on a cache miss, so keep it small for
     an interactive request. For an incremental, clickable version use `/`.
     """
@@ -234,7 +234,7 @@ def _open_session(ds: Dataset) -> dict:
 
 def _session(session_id: str) -> dict:
     if session_id not in SESSIONS:
-        raise HTTPException(404, "세션이 만료되었습니다. 데이터를 다시 불러오세요.")
+        raise HTTPException(404, "Session expired. Load the data again.")
     SESSIONS.move_to_end(session_id)
     return SESSIONS[session_id]
 
@@ -252,9 +252,9 @@ async def open_session(
         try:
             ds = load_dataset(dataset)
         except Exception as e:  # OpenML download failure, unknown name, ...
-            raise HTTPException(400, f"데이터셋 '{dataset}'을 불러오지 못했습니다: {e}")
+            raise HTTPException(400, f"Could not load dataset '{dataset}': {e}")
     else:
-        raise HTTPException(400, "데이터셋 이름이나 CSV 파일 중 하나가 필요합니다.")
+        raise HTTPException(400, "Provide either a dataset name or a CSV file.")
 
     sess = _open_session(ds)
     slots, other = label_palette(ds.y)
@@ -343,7 +343,7 @@ def _snap_params(method: str, params: dict) -> dict:
 
 def _checked(req: ConfigRequest) -> tuple[dict, dict]:
     if req.method not in SEARCH_SPACES:
-        raise HTTPException(400, f"알 수 없는 기법: {req.method}")
+        raise HTTPException(400, f"Unknown method: {req.method}")
     return _session(req.session_id), _snap_params(req.method, req.params)
 
 
@@ -383,8 +383,8 @@ class RecommendRequest(BaseModel):
 def recommend(req: RecommendRequest) -> dict:
     """Let the trained CQL policy walk the grid and report its pick."""
     if not POLICY_PATH.exists():
-        raise HTTPException(400, "학습된 정책이 없습니다 (models/cql_policy.pt). "
-                                 "scripts/train_cql.py 를 먼저 실행하세요.")
+        raise HTTPException(400, "No trained policy (models/cql_policy.pt). "
+                                 "Run scripts/train_cql.py first.")
     sess = _session(req.session_id)
     method, params, reward = _tune(sess["dataset"], normalize_weights(req.weights), req.steps)
     return {"method": method, "params": params, "reward": reward}
@@ -411,8 +411,8 @@ def policy(req: PolicyRequest) -> dict:
         user is already comparing.
     """
     if not POLICY_PATH.exists():
-        raise HTTPException(400, "학습된 정책이 없습니다 (models/cql_policy.pt). "
-                                 "scripts/train_cql.py 를 먼저 실행하세요.")
+        raise HTTPException(400, "No trained policy (models/cql_policy.pt). "
+                                 "Run scripts/train_cql.py first.")
     sess = _session(req.session_id)
     ds = sess["dataset"]
     weights = normalize_weights(req.weights)

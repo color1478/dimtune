@@ -65,7 +65,7 @@ def subsample(n: int, cap: int, random_state: int = 42) -> np.ndarray:
 
 
 def label_palette(y: Optional[np.ndarray]) -> tuple[list, int]:
-    """Top classes that get a categorical slot, plus how many fold into "기타".
+    """Top classes that get a categorical slot, plus how many fold into "other".
 
     Past the palette's 8 slots a 9th hue would have to be generated or cycled,
     which is exactly what the colour rules forbid — so the tail folds to grey
@@ -88,7 +88,7 @@ def thumb_colors(dataset: Dataset, idx: np.ndarray, fallback: np.ndarray) -> dic
     """Colour key for the thumbnails, held FIXED for a whole session.
 
     True labels when they exist (stable, and the same mapping the scatter's
-    "실제 라벨" mode uses), otherwise the reference clustering. Never the
+    the true-label mode uses), otherwise the reference clustering. Never the
     per-config clustering — that would repaint every thumbnail each time the
     user pivots to another candidate.
     """
@@ -273,7 +273,7 @@ def curves_from_transfer(results: dict) -> Optional[dict]:
     runs = results.get("runs") or []
     if not runs:
         return None
-    labels = {"rl": "RL 정책", "bo": "BO (TPE)", "random": "랜덤 서치"}
+    labels = {"rl": "RL policy", "bo": "BO (TPE)", "random": "Random search"}
     series = []
     for key in ("rl", "bo", "random"):
         curves = [r[key]["curve"] for r in runs if key in r and r[key].get("curve")]

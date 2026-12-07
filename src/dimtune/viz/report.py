@@ -30,17 +30,18 @@ from .palette import (
 ASSETS = Path(__file__).parent / "assets"
 
 METRIC_LABELS = {
-    "trustworthiness": "신뢰도(Trustworthiness)",
-    "continuity": "연속성(Continuity)",
-    "knn_accuracy": "kNN 정확도",
-    "distance_correlation": "거리 상관",
+    "trustworthiness": "Trustworthiness",
+    "continuity": "Continuity",
+    "knn_accuracy": "kNN accuracy",
+    "distance_correlation": "Distance correlation",
 }
 
 METRIC_HELP = {
-    "trustworthiness": "그림에서 가까운 점이 원본에서도 가까운가. 낮으면 없던 군집이 생긴 것.",
-    "continuity": "원본에서 가까운 점이 그림에서도 가까운가. 낮으면 군집이 찢어진 것.",
-    "knn_accuracy": "좌표만으로 레이블을 맞힐 수 있는 정도.",
-    "distance_correlation": "점 쌍 거리 순위의 일치도. 전역 구조 보존.",
+    "trustworthiness": "Are points that look close actually close in the original? "
+                       "Low means clusters appeared that are not there.",
+    "continuity": "Are points close in the original still close here? Low means a cluster was torn apart.",
+    "knn_accuracy": "How well the labels can be guessed from the 2-D coordinates alone.",
+    "distance_correlation": "Agreement of pairwise distance ranks. Global structure.",
 }
 
 
@@ -105,11 +106,11 @@ def _escape(s: str) -> str:
 
 
 _TEMPLATE = r"""<!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DimTune 리포트 · __TITLE__</title>
+<title>DimTune report · __TITLE__</title>
 <style>
 :root, .viz-root {
   color-scheme: light;
@@ -121,12 +122,12 @@ __VIZ_CSS__
 <body>
 <div class="wrap">
   <header class="page">
-    <h1>DimTune 결과 리포트</h1>
+    <h1>DimTune result report</h1>
     <div class="sub" id="pagesub"></div>
   </header>
   <div class="viz-root" id="panels"></div>
   <footer class="page">
-    DimTune · 팀 DimforAll
+    DimTune · Team DimforAll
   </footer>
 </div>
 
