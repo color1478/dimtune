@@ -55,7 +55,7 @@ const PARAM_HINT = {
   n_neighbors: "크게 하면 더 넓은 범위의 이웃을 반영하는 편",
   min_dist: "크게 하면 점이 덜 뭉치는 편",
   perplexity: "크게 하면 더 넓은 범위의 이웃을 반영하는 편",
-  early_exaggeration: "크게 하면 초반에 덩어리 사이를 더 벌리는 편",
+  early_exaggeration: "크게 하면 초반에 군집 사이를 더 벌리는 편",
 };
 
 const st = {
@@ -288,7 +288,7 @@ function updateHints() {
 /* 돌리기 전에는 결과를 만들지 않는다. 대신 투영과 무관한 데이터 자체 —
    변수 분포와 변수 간 관계 — 를 먼저 띄운다. 이건 차원 축소를 거치지 않은
    원본의 성질이라, 어떤 설정을 고르든 달라지지 않는다. 군집 성격만은 그림
-   위 덩어리에서 나오므로 실행 후에 채워진다. */
+   위 군집에서 나오므로 실행 후에 채워진다. */
 async function loadProfile() {
   if (st.busy || st.source !== "builtin") return;
   if (!st.catalog.builtin.includes($("ds-select").value)) return;
@@ -747,7 +747,7 @@ function renderSelbar() {
   const rel = idx.reduce((a, i) => a + S.reliability[i], 0) / idx.length;
   const bits = ["<b>선택 " + idx.length.toLocaleString() + "점</b>"];
   if (S.label) bits.push("라벨 " + share(idx.map((i) => S.label[i])).map(([v, r]) => esc(v) + " " + pct(r)).join(" · "));
-  bits.push("그림 위 덩어리 " + share(idx.map((i) => S.cluster[i])).map(([v, r]) => "C" + v + " " + pct(r)).join(" · "));
+  bits.push("그림 위 군집 " + share(idx.map((i) => S.cluster[i])).map(([v, r]) => "C" + v + " " + pct(r)).join(" · "));
   bits.push("평균 이웃 보존율 " + f2(rel));
   bar.hidden = false;
   bar.innerHTML = "<span>" + bits.join(" &nbsp;·&nbsp; ") +
@@ -778,6 +778,17 @@ function showClusterCard(hit) {
       f2(Math.abs(f.effect)) + "</span></div>";
   }).join("");
 
+  /* 클릭한 점 자체의 값 — 어느 점을 눌렀는지가 카드에 남아야 비교가 된다. */
+  const S = st.detail.scatter || {};
+  const i = hit.point;
+  const ptRows = (i == null) ? "" :
+    '<div class="cc-pt"><div class="cc-pth">클릭한 점 #' +
+      (S.index ? S.index[i] : i) + "</div>" +
+    (S.label ? '<div class="cc-ptr"><span>실제 라벨</span><b>' + esc(String(S.label[i])) + "</b></div>" : "") +
+    '<div class="cc-ptr"><span>이웃 보존율</span><b>' + pct(S.reliability[i]) + "</b></div>" +
+    (S.core ? '<div class="cc-ptr"><span>군집 핵심도</span><b>' + f2(S.core[i]) + "</b></div>" : "") +
+    "</div>";
+
   const meter = (label, v, color) =>
     '<div class="cc-m"><span>' + label + "</span>" +
     '<span class="cc-mb"><i style="width:' + (100 * Math.min(1, v)).toFixed(0) +
@@ -785,7 +796,7 @@ function showClusterCard(hit) {
     "<b>" + pct(v) + "</b></div>";
 
   card.innerHTML =
-    '<div class="cc-head"><span class="dot" style="background:' + col + '"></span><b>덩어리 C' + c.id +
+    '<div class="cc-head"><span class="dot" style="background:' + col + '"></span><b>군집 C' + c.id +
     '</b><span class="cc-n2">' + c.size.toLocaleString() + "개</span>" +
     '<button type="button" class="cc-x" aria-label="닫기">✕</button></div>' +
     '<div class="cc-meters">' +
@@ -793,12 +804,14 @@ function showClusterCard(hit) {
       (c.purity != null ? meter("순도 · " + esc(String(c.dominant_label)), c.purity, col) : "") +
       meter("이웃 보존", c.reliability, "var(--series-1)") +
     "</div>" +
-    '<div class="cc-sub"><span>낮음</span><span>이 덩어리를 만드는 변수</span><span>높음</span></div>' +
+    '<div class="cc-sub"><span>낮음</span><span>이 군집을 만드는 변수</span><span>높음</span></div>' +
     feats +
-    '<div class="cc-foot">설정을 바꾸면 덩어리도 달라짐' +
+    ptRows +
+    '<div class="cc-foot">설정을 바꾸면 군집도 달라짐' +
     ' <button type="button" class="link cc-more">전체 설명</button></div>';
   card.hidden = false;
   st.ccardKey = st.showing;
+  makeDraggable(card, card.querySelector(".cc-head"));
   card.querySelector(".cc-x").onclick = () => { card.hidden = true; };
   card.querySelector(".cc-more").onclick = () => { const k = findCand(st.showing); if (k) showOverlay(k); };
 }
@@ -850,6 +863,7 @@ function renderInterp() {
   const pop = $("interp-pop");
   const on = !!st.detail && st.interpOpen;
   pop.hidden = !on;
+  if (on) makeDraggable(pop, pop.querySelector("header"));
   $("interp-toggle").setAttribute("aria-pressed", String(on));
   $("interp-toggle").disabled = !st.detail;
   $("interp-run").disabled = !st.detail;
@@ -898,11 +912,7 @@ function candColumns() {
 
 function renderStrip() {
   const host = $("thumbs");
-  if (!st.pool.length) {
-    host.innerHTML = '<p class="hint"><b>보기</b>를 누르면 설정별 점수가 여기에 표로 쌓입니다</p>';
-    renderCmpButton();
-    return;
-  }
+  if (!st.pool.length) { host.innerHTML = ""; renderCmpButton(); return; }
 
   const cols = candColumns();
   const sortKey = st.candSort || CAND_SORT_DEFAULT;
@@ -1047,12 +1057,57 @@ function toggleSelect(key) {
   renderCompareBody();
 }
 
+/** 떠 있는 카드를 손잡이로 끌어 옮긴다. 자리를 한 번 옮기면 그 뒤로는
+ *  다시 그려도 그 자리를 지킨다(사용자가 정한 위치가 우선). */
+function makeDraggable(el, handle) {
+  if (el._drag) return;
+  el._drag = true;
+  handle.addEventListener("pointerdown", (ev) => {
+    if (ev.target.closest("button")) return;
+    ev.preventDefault();
+    const host = el.offsetParent || el.parentElement;
+    const hb = host.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const ox = ev.clientX - b.left, oy = ev.clientY - b.top;
+    /* 포인터 캡처는 있으면 좋지만 없어도 끌 수 있어야 한다 — 이동/종료는
+       window에서 듣는다. 캡처에만 기대면 실패 시 드래그가 통째로 죽는다. */
+    try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* 캡처 불가 */ }
+    const move = (e) => {
+      const x = Math.max(0, Math.min(e.clientX - hb.left - ox, hb.width - b.width));
+      const y = Math.max(0, Math.min(e.clientY - hb.top - oy, hb.height - b.height));
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      el.style.right = "auto";
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      try { handle.releasePointerCapture(ev.pointerId); } catch (e) { /* 이미 해제 */ }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+}
+
 /* ===================================================== 데이터 패널 (우측) */
 function renderD() {
   renderStrip();
   renderProfile();
   renderHist();
   renderCorr();
+  /* 값이 없는 칸은 안내문을 남기지 않고 통째로 감춘다. */
+  const hasProfile = !!profileSource();
+  const hasClusters = !!(st.detail && (st.detail.clusters || []).length);
+  $("sh-prof").hidden = !hasClusters;
+  $("dprofile").hidden = !hasClusters;
+  $("sh-hist").hidden = !hasProfile;
+  $("dhist").hidden = !hasProfile;
+  $("sh-corr").hidden = !hasProfile;
+  $("dcorr").hidden = !hasProfile;
+  $("sh-grid").hidden = !hasProfile;
+  $("corrgrid").hidden = !hasProfile;
+  $("ph-data").hidden = !hasProfile && !hasClusters;
+  $("ph-cand").hidden = !st.pool.length;
+  $("thumbs").hidden = !st.pool.length;
 }
 
 function selConfigs() {
@@ -1065,11 +1120,7 @@ function renderProfile() {
   const cl = st.detail && st.detail.clusters;
   /* 비어 있는 칸이 남는 높이를 먹으면 아래 내용이 바닥으로 밀린다. */
   host.classList.toggle("waiting", !cl || !cl.length);
-  if (!cl || !cl.length) {
-    host.innerHTML = '<p class="hint">그림 위 덩어리에서 나오는 값이라 ' +
-      '<b>보기</b>를 눌러야 채워집니다</p>';
-    return;
-  }
+  if (!cl || !cl.length) { host.innerHTML = ""; return; }
   const T = st.catalog.tokens;
   const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
 
@@ -1134,8 +1185,8 @@ function renderProfile() {
   });
 }
 
-/* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
-/** 실행했으면 그림의 덩어리 기준, 아니면 원본(라벨 기준) 프로파일. */
+/* ---- 변수 분포: 고른 변수 하나를 군집별로 겹쳐 그린다 ---------------- */
+/** 실행했으면 그림의 군집 기준, 아니면 원본(라벨 기준) 프로파일. */
 function profileSource() {
   return st.detail || st.profile || null;
 }
@@ -1155,11 +1206,7 @@ function renderHist() {
   const host = $("dhist"), pick = $("feat-pick");
   const src = profileSource();
   const F = src && src.features;
-  if (!F || !F.features.length) {
-    host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
-    pick.innerHTML = "";
-    return;
-  }
+  if (!F || !F.features.length) { host.innerHTML = ""; pick.innerHTML = ""; return; }
   /* 선택은 설정을 바꿔도 유지한다 — 같은 변수를 여러 그림에서 보는 게 핵심 */
   const names = F.features.map((f) => f.name);
   if (pick.dataset.filled !== names.join("|")) {
@@ -1180,7 +1227,7 @@ function renderHist() {
   const bw = pw / nb;
 
   let svg = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none">';
-  /* 덩어리별로 반투명하게 겹쳐 그린다 — 어디서 갈라지는지가 읽히게 */
+  /* 군집별로 반투명하게 겹쳐 그린다 — 어디서 갈라지는지가 읽히게 */
   f.hist.forEach((counts, ci) => {
     counts.forEach((v, b) => {
       if (!v) return;
@@ -1190,7 +1237,7 @@ function renderHist() {
         '" fill="' + color(F.clusters[ci]) + '" opacity="0.55"/>';
     });
   });
-  /* 덩어리 평균 눈금 */
+  /* 군집 평균 눈금 */
   f.cluster_means.forEach((mv, ci) => {
     const x = padL + pw * (mv - f.lo) / ((f.hi - f.lo) || 1);
     svg += '<line x1="' + x.toFixed(2) + '" y1="' + padT + '" x2="' + x.toFixed(2) +
@@ -1217,11 +1264,7 @@ function renderCorr() {
   const src = profileSource();
   const R = src && src.relations;
   const grid = $("corrgrid");
-  if (!R || !R.pairs.length) {
-    host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
-    grid.innerHTML = "";
-    return;
-  }
+  if (!R || !R.pairs.length) { host.innerHTML = ""; grid.innerHTML = ""; return; }
   $("corr-size").querySelectorAll("[data-size]").forEach((b) =>
     b.setAttribute("aria-pressed", String((b.dataset.size === "big") === st.corrBig)));
   renderCorrGrid(grid, R);

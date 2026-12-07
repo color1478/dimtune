@@ -38,7 +38,7 @@ METRIC_LABELS = {
 
 METRIC_HELP = {
     "trustworthiness": "그림에서 가까운 점이 원본에서도 가까운가. 낮으면 없던 군집이 생긴 것.",
-    "continuity": "원본에서 가까운 점이 그림에서도 가까운가. 낮으면 덩어리가 찢어진 것.",
+    "continuity": "원본에서 가까운 점이 그림에서도 가까운가. 낮으면 군집이 찢어진 것.",
     "knn_accuracy": "좌표만으로 레이블을 맞힐 수 있는 정도.",
     "distance_correlation": "점 쌍 거리 순위의 일치도. 전역 구조 보존.",
 }

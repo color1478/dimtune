@@ -12,7 +12,7 @@ import json
 PROMPT = """당신은 차원 축소 결과를 비전문가에게 설명하는 도우미입니다.
 아래 근거 값만 사용해 3~5문장으로 설명하세요. 근거에 없는 수치나 사실은 쓰지 마세요.
 1) 사용자의 의도에서 무엇을 가장 크게 봤고 지금 그림이 어떤 설정인지
-2) 그림에 보이는 덩어리와 각 덩어리를 만드는 변수
+2) 그림에 보이는 군집와 각 군집을 만드는 변수
 3) 이 그림에서 믿기 어려운 부분
 
 근거 값(JSON):
@@ -49,19 +49,19 @@ def template_lines(facts: dict) -> list[str]:
             feats = ", ".join(f"{f['name']} {'높음' if f['effect'] >= 0 else '낮음'}"
                               for f in c.get("top_features", [])[:2])
             parts.append(f"C{c['id']}(전체의 {_pct(c['share'])}{lab})는 {feats}")
-        lines.append(f"그림 위 덩어리 {q.get('k', len(clusters))}개 — " + " / ".join(parts) + ".")
+        lines.append(f"그림 위 군집 {q.get('k', len(clusters))}개 — " + " / ".join(parts) + ".")
 
     lost = q.get("low_reliability_share")
     if lost is not None:
         s = f"원래 이웃을 절반 넘게 잃은 점 {_pct(lost)}: "
-        s += ("덩어리 사이 거리는 해석에 주의가 필요합니다." if lost > 0.25
+        s += ("군집 사이 거리는 해석에 주의가 필요합니다." if lost > 0.25
               else "점들의 이웃 관계는 대체로 유지됐습니다.")
         if clusters:
             w = min(clusters, key=lambda c: c["reliability"])
-            s += f" 이웃 보존율이 가장 낮은 덩어리는 C{w['id']} ({_pct(w['reliability'])})."
+            s += f" 이웃 보존율이 가장 낮은 군집은 C{w['id']} ({_pct(w['reliability'])})."
         lines.append(s)
 
-    lines.append("덩어리는 이 그림 위에서 나눈 것이라 설정을 바꾸면 달라질 수 있습니다.")
+    lines.append("군집은 이 그림 위에서 나눈 것이라 설정을 바꾸면 달라질 수 있습니다.")
     return lines
 
 

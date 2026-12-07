@@ -308,7 +308,7 @@ function attachZoom(shell, canvas, tip) {
           if (d < bd) { bd = d; bi = i; }
         }
         shell.dispatchEvent(new CustomEvent("dimtune:cluster", { bubbles: true,
-          detail: bi < 0 ? null : { id: S.cluster[bi], x: p.x, y: p.y } }));
+          detail: bi < 0 ? null : { id: S.cluster[bi], point: bi, x: p.x, y: p.y } }));
       }
       return;
     }
@@ -824,7 +824,7 @@ P.dataset = function (el, D) {
     ["샘플 수", ds.n.toLocaleString(), "전처리 후 · 최대 5,000개 층화 표본"],
     ["원본 차원", ds.d.toLocaleString(), ds.d + "차원 → 2차원"],
     ["95% 분산 차원", ds.intrinsic_dim_95, "2에 가까우면 PCA로 충분"],
-    ["군집–클래스 일치도", q.ari != null ? f2(q.ari) : "—", "ARI · 1이면 덩어리 = 클래스"],
+    ["군집–클래스 일치도", q.ari != null ? f2(q.ari) : "—", "ARI · 1이면 군집 = 클래스"],
   ];
   const cc = ds.class_counts;
   const dist = cc && cc.length
@@ -853,7 +853,7 @@ P.warnings = function (el, D) {
   let html = "";
   if (q.low_reliability_share > 0.25) {
     html += '<div class="warnbox"><b>주의</b> 전체 점의 ' + pct(q.low_reliability_share) +
-      '가 원본 이웃의 절반 이상을 잃었습니다. 덩어리 사이의 거리는 해석하지 마세요.</div>';
+      '가 원본 이웃의 절반 이상을 잃었습니다. 군집 사이의 거리는 해석하지 마세요.</div>';
   }
   if (q.periphery_share > 0.3) {
     html += '<div class="warnbox"><b>주의</b> 전체 점의 ' + pct(q.periphery_share) +
@@ -934,7 +934,7 @@ const SKELETON = `
   </section>
   <section>
     <h2>군집 설명</h2>
-    <p class="lede">눈에 보이는 덩어리가 어떤 변수 때문에 생겼는지, 그 위치를 믿어도 되는지.</p>
+    <p class="lede">눈에 보이는 군집이 어떤 변수 때문에 생겼는지, 그 위치를 믿어도 되는지.</p>
     <div class="card">
       <div class="controls" role="group" aria-label="색 기준">
         <span style="font-size:12.5px;color:var(--text-muted);margin-right:4px">색 기준</span>

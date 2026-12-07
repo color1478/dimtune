@@ -144,9 +144,9 @@
 
   <aside class="col rightcol" id="panelD">
     <section class="panel">
-      <h2 class="ph">이 데이터 읽기</h2>
+      <h2 class="ph" id="ph-data" hidden>이 데이터 읽기</h2>
 
-      <h3 class="sh">군집 성격
+      <h3 class="sh" id="sh-prof" hidden>군집 성격
         <select id="prof-sort" class="sh-sel" aria-label="정렬">
           <option value="abs">치우침 큰 순</option>
           <option value="high">높은 순</option>
@@ -156,11 +156,11 @@
         </select></h3>
       <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
 
-      <h3 class="sh">변수 분포
+      <h3 class="sh" id="sh-hist" hidden>변수 분포
         <select id="feat-pick" class="sh-sel" aria-label="변수"></select></h3>
       <div id="dhist"></div>
 
-      <h3 class="sh">가장 센 관계</h3>
+      <h3 class="sh" id="sh-corr" hidden>가장 센 관계</h3>
       <div id="dcorr"></div>
 
     </section>
@@ -168,7 +168,7 @@
 
   <aside class="col candcol" id="panelCand">
     <section class="panel" id="strip">
-      <h2 class="ph">후보 설정
+      <h2 class="ph" id="ph-cand" hidden>후보 설정
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
       <details class="wbox" id="w-details">
@@ -180,7 +180,7 @@
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
 
-      <h3 class="sh">변수 간 관계
+      <h3 class="sh" id="sh-grid" hidden>변수 간 관계
         <span class="controls" id="corr-size" role="group" aria-label="크기">
           <button class="seg" data-size="fit" aria-pressed="true">맞춤</button>
           <button class="seg" data-size="big" aria-pressed="false">크게</button>
