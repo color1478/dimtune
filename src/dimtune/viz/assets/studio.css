@@ -277,7 +277,8 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 /* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
 .candcol { display: flex; flex-direction: column; overflow: hidden; }
 .candcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.ctwrap { flex: 0 1 auto; min-height: 0; overflow: auto; }
+#thumbs { flex: 1 1 auto; min-height: 96px; display: flex; flex-direction: column; }
+.ctwrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .ctable {
   width: 100%; border-collapse: collapse; font-size: 12px;
   font-variant-numeric: tabular-nums; table-layout: fixed;
@@ -555,20 +556,44 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .plotwrap { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; }
 #drag-modes { margin-left: 4px; }
 .ccard-pop {
-  position: absolute; top: 30px; right: 8px; z-index: 7; width: 260px;
+  position: absolute; top: 30px; left: 8px; z-index: 7; width: 248px;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 9px;
   box-shadow: 0 6px 20px rgba(11,11,11,.12); padding: 9px 12px 10px;
   font-size: 12px; line-height: 1.5; color: var(--text-secondary);
 }
 .ccard-pop .cc-head { display: flex; align-items: center; gap: 7px; color: var(--text-primary); font-size: 13px; }
 .ccard-pop .cc-head .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.ccard-pop .cc-x { margin-left: auto; border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--text-muted); }
-.ccard-pop .cc-meta { margin-top: 3px; }
-.ccard-pop .cc-sub { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
-.ccard-pop ul { margin: 2px 0 0; padding-left: 16px; }
-.ccard-pop li b { color: var(--text-primary); font-weight: 600; }
-.ccard-pop .cc-foot { margin-top: 6px; font-size: 10.5px; color: var(--text-muted); }
-.ccard-pop .cc-more { font-size: 11px; }
+.ccard-pop .cc-head .cc-n2 { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ccard-pop .cc-x { margin-left: auto; border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--text-muted); }
+
+/* 숫자 세 개는 길이로 — 줄글보다 빠르게 읽힌다 */
+.ccard-pop .cc-meters { margin-top: 6px; }
+.ccard-pop .cc-m {
+  display: grid; grid-template-columns: 74px minmax(0, 1fr) 40px;
+  align-items: center; gap: 7px; margin-top: 3px; font-size: 11px;
+}
+.ccard-pop .cc-m > span:first-child {
+  color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ccard-pop .cc-mb { height: 7px; border-radius: 4px; background: var(--gridline); overflow: hidden; }
+.ccard-pop .cc-mb i { display: block; height: 100%; }
+.ccard-pop .cc-m b { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+
+.ccard-pop .cc-sub {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin: 9px 0 3px; padding-top: 7px; border-top: 1px solid var(--gridline);
+  font-size: 10.5px; color: var(--text-muted);
+}
+.ccard-pop .cc-sub > span:nth-child(2) { font-weight: 650; color: var(--text-secondary); }
+.ccard-pop .cc-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 96px 38px;
+  align-items: center; gap: 7px; margin-top: 3px;
+}
+.ccard-pop .cc-n {
+  font-size: 11.5px; color: var(--text-primary); line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.ccard-pop .cc-foot { margin-top: 8px; font-size: 10.5px; color: var(--text-muted); }
 .selbar {
   position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 6;
   padding: 5px 10px; border-radius: 8px;
@@ -732,23 +757,41 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .crtable .nb > i { display: block; height: 100%; }
 .corrwrap { overflow: auto; }
 
-/* 상관 히트맵 — 따로 띄우지 않고 이 칸 안에서 본다 */
-#corr-view { display: inline-flex; gap: 4px; margin-left: auto; }
-#corr-view .seg { font-size: 10.5px; padding: 1px 7px; }
-.chgrid { display: block; width: 100%; }
+/* 상관 히트맵 — 폭이 넉넉한 후보 열 하단에서 이름까지 다 보이게 */
+#corrgrid { flex: 0 0 auto; }
+.chgrid { display: block; width: 100%; max-height: 320px; }
 .chnote {
   display: flex; align-items: center; gap: 10px; margin-top: 5px;
   font-size: 11px; color: var(--text-secondary);
 }
 .chnote i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
 
-/* ---- 결과 해석 ------------------------------------------------------- */
-#interp { flex: 1 1 auto; min-height: 44px; margin: 0; overflow-y: auto; }
+/* ---- 한 줄 정리: 그림의 빈 모서리에 떠 있는 카드 -------------------- */
+.interp-pop {
+  position: absolute; top: 6px; right: 6px; z-index: 8; width: 226px;
+  max-height: 54%; display: flex; flex-direction: column;
+  background: rgba(255,255,255,.96); border: 1px solid var(--axis); border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(11,11,11,.10);
+}
+.interp-pop[hidden] { display: none; }
+.interp-pop > header {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  padding: 7px 10px 6px; border-bottom: 1px solid var(--gridline);
+}
+.interp-pop > header b { font-size: 12px; }
+.interp-pop > header .link { margin-left: auto; }
+.interp-pop .ip-x {
+  border: 0; background: none; cursor: pointer; padding: 0 0 0 2px;
+  font-size: 12px; color: var(--text-muted); line-height: 1;
+}
+.interp-pop .ip-x:hover { color: var(--text-primary); }
+#interp { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 9px 8px; font-size: 11px; }
+#interp > .hint { margin: 0; }
 .candcol .sh { flex: 0 0 auto; }
 #interp > .hint { margin: 2px 0 4px; }
-.interp-lines { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.55; color: var(--text-primary, #222); }
+.interp-lines { margin: 2px 0 0; padding-left: 14px; font-size: 11px; line-height: 1.5; color: var(--text-primary, #222); }
 .interp-lines li + li { margin-top: 3px; }
-.interp-src { margin: 6px 0 0; font-size: 11px; line-height: 1.45; color: var(--text-muted); }
+.interp-src { margin: 5px 0 0; font-size: 10px; line-height: 1.4; color: var(--text-muted); }
 .interp-prompt { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
 .interp-prompt pre { max-height: 140px; overflow: auto; white-space: pre-wrap; font-size: 10.5px;
   background: var(--surface-1, #f6f6f6); border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 6px; }

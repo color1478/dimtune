@@ -76,7 +76,7 @@ const st = {
   view: "main",         // which figure is on screen: main | core
   featName: null,       // 변수 분포에서 보고 있는 변수
   profSort: "abs",      // 군집 성격 정렬: abs | high | low | name | cluster
-  corrView: "list",     // 변수 간 관계: list | grid
+  interpOpen: true,     // 한 줄 정리 카드를 띄워 둘지
   candSort: null,       // 후보 표 정렬 열
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
@@ -233,11 +233,10 @@ async function boot() {
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
   $("prof-sort").addEventListener("change", (e) => { st.profSort = e.target.value; renderProfile(); });
-  $("corr-view").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-corr]");
-    if (!b) return;
-    st.corrView = b.dataset.corr;
-    renderCorr();
+  $("interp-close").addEventListener("click", () => { st.interpOpen = false; renderInterp(); });
+  $("interp-toggle").addEventListener("click", () => {
+    st.interpOpen = !st.interpOpen;
+    renderInterp();
   });
   $("cmp-open").addEventListener("click", showCompareOverlay);
 
@@ -759,18 +758,38 @@ function showClusterCard(hit) {
   if (!c) { card.hidden = true; return; }
   const T = st.catalog.tokens;
   const col = hit.id >= 0 && hit.id < T.categorical.length ? T.categorical[hit.id] : T.other;
-  const feats = c.top_features.slice(0, 3).map((f) =>
-    "<li><b>" + esc(f.name) + "</b> 평균보다 " + Math.abs(f.effect).toFixed(2) + " 표준편차 " +
-    (f.effect >= 0 ? "높음" : "낮음") + "</li>").join("");
+  /* 줄글 대신 눈금으로 — 군집 성격 표와 같은 좌우 막대·같은 눈금. */
+  const all = (st.detail.clusters || []).flatMap((x) => x.top_features.map((f) => Math.abs(f.effect)));
+  const maxEff = Math.max(0.5, ...all);
+  const feats = c.top_features.slice(0, 4).map((f) => {
+    const w = (50 * Math.abs(f.effect) / maxEff).toFixed(1);
+    const up = f.effect >= 0;
+    return '<div class="cc-row"><span class="cc-n" title="' + esc(f.name) + '">' + esc(f.name) + "</span>" +
+      '<span class="pp-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") + "width:" + w +
+      "%;background:" + (up ? T.diverging.high : T.diverging.low) + '"></i></span>' +
+      '<span class="pp-v ' + (up ? "up" : "dn") + '">' + (up ? "+" : "−") +
+      f2(Math.abs(f.effect)) + "</span></div>";
+  }).join("");
+
+  const meter = (label, v, color) =>
+    '<div class="cc-m"><span>' + label + "</span>" +
+    '<span class="cc-mb"><i style="width:' + (100 * Math.min(1, v)).toFixed(0) +
+    "%;background:" + color + '"></i></span>' +
+    "<b>" + pct(v) + "</b></div>";
+
   card.innerHTML =
-    '<div class="cc-head"><span class="dot" style="background:' + col + '"></span><b>그림 위 덩어리 C' + c.id +
-    '</b><button type="button" class="cc-x" aria-label="닫기">✕</button></div>' +
-    '<div class="cc-meta">' + c.size.toLocaleString() + "점 (" + pct(c.share) + ")" +
-    (c.purity != null ? " · 주 라벨 " + esc(c.dominant_label) + " " + pct(c.purity) : "") +
-    " · 이웃 보존율 " + pct(c.reliability) + "</div>" +
-    '<div class="cc-sub">이 덩어리를 만드는 변수</div><ul>' + feats + "</ul>" +
-    '<div class="cc-foot">이 그림 위에서 나눈 덩어리 — 설정을 바꾸면 달라짐' +
-    ' <button type="button" class="link cc-more">전체 군집 설명</button></div>';
+    '<div class="cc-head"><span class="dot" style="background:' + col + '"></span><b>덩어리 C' + c.id +
+    '</b><span class="cc-n2">' + c.size.toLocaleString() + "개</span>" +
+    '<button type="button" class="cc-x" aria-label="닫기">✕</button></div>' +
+    '<div class="cc-meters">' +
+      meter("비중", c.share, col) +
+      (c.purity != null ? meter("순도 · " + esc(String(c.dominant_label)), c.purity, col) : "") +
+      meter("이웃 보존", c.reliability, "var(--series-1)") +
+    "</div>" +
+    '<div class="cc-sub"><span>낮음</span><span>이 덩어리를 만드는 변수</span><span>높음</span></div>' +
+    feats +
+    '<div class="cc-foot">설정을 바꾸면 덩어리도 달라짐' +
+    ' <button type="button" class="link cc-more">전체 설명</button></div>';
   card.hidden = false;
   st.ccardKey = st.showing;
   card.querySelector(".cc-x").onclick = () => { card.hidden = true; };
@@ -821,8 +840,13 @@ async function runInterpret() {
 
 function renderInterp() {
   const el = $("interp");
+  const pop = $("interp-pop");
+  const on = !!st.detail && st.interpOpen;
+  pop.hidden = !on;
+  $("interp-toggle").setAttribute("aria-pressed", String(on));
+  $("interp-toggle").disabled = !st.detail;
   $("interp-run").disabled = !st.detail;
-  if (!st.detail) return;
+  if (!on) return;
   if (!st.interp || st.interp.key !== st.showing) {
     el.innerHTML = '<p class="hint">지금 보는 그림(' + esc((findCand(st.showing) || {}).method || "").toUpperCase() +
       ")을 <b>해석 만들기</b>로 문장 정리</p>";
@@ -1185,16 +1209,13 @@ function renderCorr() {
   const host = $("dcorr");
   const src = profileSource();
   const R = src && src.relations;
-  const nav = $("corr-view");
-  nav.hidden = !(R && R.m.length);
+  const grid = $("corrgrid");
   if (!R || !R.pairs.length) {
     host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
+    grid.innerHTML = "";
     return;
   }
-  nav.querySelectorAll("[data-corr]").forEach((b) =>
-    b.setAttribute("aria-pressed", String(b.dataset.corr === st.corrView)));
-
-  if (st.corrView === "grid" && R.m.length) { renderCorrGrid(host, R); return; }
+  renderCorrGrid(grid, R);
 
   host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
     const w = Math.abs(pr.r);
@@ -1212,8 +1233,8 @@ function renderCorrGrid(host, R) {
   const N = Math.min(10, R.names.length);
   const names = R.names.slice(0, N);
   const longest = Math.max(...names.map((x) => x.length));
-  const lab = Math.min(132, Math.max(60, 5.1 * longest + 8));
-  const cell = 19;
+  const lab = Math.min(150, Math.max(60, 5.2 * longest + 8));
+  const cell = 20;
   const W = lab + N * cell + 2, H = lab + N * cell + 2;
   const col = (v) => {
     const u = Math.min(1, Math.abs(v));
