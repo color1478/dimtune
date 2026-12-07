@@ -458,3 +458,72 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 
 /* viz.css의 리포트용 섹션 간격은 앱 셸에서만 해제한다(오버레이는 유지). */
 .app section { margin-top: 0; }
+
+
+/* ---- 결과 그림 위의 선택 · 군집 카드 · 설명 한 줄 · 파라미터 조절 ---- */
+.plotwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#drag-modes { margin-left: 4px; }
+.ccard-pop {
+  position: absolute; top: 30px; right: 8px; z-index: 7; width: 260px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 9px;
+  box-shadow: 0 6px 20px rgba(11,11,11,.12); padding: 9px 12px 10px;
+  font-size: 12px; line-height: 1.5; color: var(--text-secondary);
+}
+.ccard-pop .cc-head { display: flex; align-items: center; gap: 7px; color: var(--text-primary); font-size: 13px; }
+.ccard-pop .cc-head .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.ccard-pop .cc-x { margin-left: auto; border: 0; background: none; cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.ccard-pop .cc-meta { margin-top: 3px; }
+.ccard-pop .cc-sub { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+.ccard-pop ul { margin: 2px 0 0; padding-left: 16px; }
+.ccard-pop li b { color: var(--text-primary); font-weight: 600; }
+.ccard-pop .cc-foot { margin-top: 6px; font-size: 10.5px; color: var(--text-muted); }
+.ccard-pop .cc-more { font-size: 11px; }
+.selbar {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 6;
+  padding: 5px 10px; border-radius: 8px;
+  background: rgba(243,247,253,.96); border: 1px solid #d6e3f5;
+  font-size: 12px; line-height: 1.5; color: var(--text-secondary);
+  display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
+}
+.selbar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selbar b { color: var(--text-primary); }
+.selbar .sb-note { color: var(--text-muted); font-size: 11px; margin-left: 6px; }
+.selbar button {
+  margin-left: auto; flex: 0 0 auto; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  padding: 3px 10px; border-radius: 6px; border: 1px solid var(--series-1);
+  background: var(--surface-1); color: var(--series-1);
+}
+.explain { flex: 0 0 auto; margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.explain b { color: var(--text-primary); font-weight: 600; }
+.explain .ex-l1, .explain .ex-l2 { display: block; }
+.explain .ex-l2 { color: var(--text-muted); font-size: 11.5px; }
+.parambar {
+  flex: 0 0 auto; margin-top: 8px; padding: 7px 10px 8px;
+  border: 1px solid var(--gridline); border-radius: 8px; background: #fafbfc;
+}
+.parambar .pb-head { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 2px; }
+.parambar .pb-head .mchip { font-size: 10.5px; }
+.parambar .pb-note { color: var(--text-muted); font-size: 11px; }
+.parambar .prow {
+  display: grid; grid-template-columns: 128px minmax(120px, 260px) 40px minmax(0, 1fr);
+  align-items: center; gap: 10px; font-size: 12px;
+}
+.parambar .pname { font-weight: 600; color: var(--text-primary); font-family: ui-monospace, monospace; font-size: 11.5px; }
+.parambar input[type="range"] { width: 100%; accent-color: var(--series-1); }
+.parambar output { font-variant-numeric: tabular-nums; font-weight: 600; }
+.parambar .phint { color: var(--text-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.parambar .mchip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-1); font-weight: 600; color: var(--text-primary);
+}
+.parambar .mchip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+/* ---- 결과 해석 ------------------------------------------------------- */
+#interp { flex: 0 1 auto; margin-bottom: 6px; max-height: 34vh; overflow-y: auto; }
+#interp > .hint { margin: 2px 0 4px; }
+.interp-lines { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.55; color: var(--text-primary, #222); }
+.interp-lines li + li { margin-top: 3px; }
+.interp-src { margin: 6px 0 0; font-size: 11px; line-height: 1.45; color: var(--text-muted); }
+.interp-prompt { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.interp-prompt pre { max-height: 140px; overflow: auto; white-space: pre-wrap; font-size: 10.5px;
+  background: var(--surface-1, #f6f6f6); border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 6px; }
