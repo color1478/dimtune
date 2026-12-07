@@ -62,10 +62,10 @@
           <div class="row2">
             <label class="inline">기법당
               <select id="per-method">
-                <option value="2">2개</option>
-                <option value="4" selected>4개</option>
-                <option value="6">6개</option>
-                <option value="8">8개</option>
+                <option value="4">4개</option>
+                <option value="8" selected>8개</option>
+                <option value="12">12개</option>
+                <option value="99">전체</option>
               </select>
             </label>
             <label class="inline" id="policy-wrap" hidden>
@@ -128,7 +128,6 @@
         <p class="figcap" id="fig-cap"></p>
         <p class="explain" id="explain"></p>
         <div class="parambar" id="parambar" hidden></div>
-        <div class="recbar" id="recbar" hidden></div>
       </div>
 
     </section>
@@ -137,10 +136,6 @@
   <aside class="col rightcol" id="panelD">
     <section class="panel">
       <h2 class="ph">이 데이터 읽기</h2>
-
-      <h3 class="sh">지금 보는 그림 요약
-        <button class="link ph-act" id="interp-run" disabled>해석 만들기</button></h3>
-      <div id="interp"><p class="hint">분석 후 지금 보는 그림을 문장으로 정리합니다</p></div>
 
       <h3 class="sh">군집 성격</h3>
       <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
@@ -152,6 +147,10 @@
       <h3 class="sh">변수 간 관계
         <button class="link ph-act" id="corr-open" hidden>상관 히트맵</button></h3>
       <div id="dcorr"></div>
+
+      <h3 class="sh">한 줄 정리
+        <button class="link ph-act" id="interp-run" disabled>만들기</button></h3>
+      <div id="interp"><p class="hint">분석 후 지금 보는 그림을 문장으로 정리합니다</p></div>
     </section>
   </aside>
 
@@ -160,6 +159,7 @@
       <h2 class="ph">후보 설정
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
+      <div class="recbar" id="recbar" hidden></div>
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
     </section>

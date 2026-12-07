@@ -271,7 +271,7 @@ class CandidateRequest(BaseModel):
 
 @app.post("/api/candidates")
 def candidates(req: CandidateRequest) -> dict:
-    configs = select_candidates(req.methods or None, max(1, min(req.per_method, 12)))
+    configs = select_candidates(req.methods or None, max(1, min(req.per_method, 30)))
     return {"configs": [{"method": m, "params": p} for m, p in configs]}
 
 

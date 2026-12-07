@@ -108,9 +108,16 @@ def test_unknown_method_rejected(client, session):
 
 
 def test_candidates_are_capped(client):
+    """per_method is clamped to 30 — enough for the full UMAP grid, not unbounded."""
     cfgs = client.post("/api/candidates", json={"methods": ["umap"], "per_method": 999}).json()
-    assert len(cfgs["configs"]) <= 12
+    assert len(cfgs["configs"]) <= 30
     assert all(c["method"] == "umap" for c in cfgs["configs"])
+
+
+def test_candidates_never_exceed_the_grid(client):
+    """A method with a small grid (pca has one config) must not be padded."""
+    cfgs = client.post("/api/candidates", json={"methods": ["pca"], "per_method": 999}).json()
+    assert len(cfgs["configs"]) == 1
 
 
 def test_csv_upload_keeps_column_names(client):

@@ -255,8 +255,13 @@ function selectedMethods() {
 }
 
 function updateHints() {
-  // 실행 규모는 버튼 위에만 표시한다.
-  const n = selectedMethods().length * (+$("per-method").value);
+  // 실행 규모는 버튼 위에만 표시한다. 기법마다 격자 크기가 달라 실제 개수를 센다.
+  const per = +$("per-method").value;
+  const n = selectedMethods().reduce((sum, m) => {
+    const space = st.catalog.search_space[m] || {};
+    const grid = Object.values(space).reduce((a, v) => a * v.length, 1);
+    return sum + Math.min(per, grid);
+  }, 0);
   $("run-count").textContent = n ? " · " + n + "개" : "";
 }
 
@@ -792,17 +797,16 @@ function renderRecbar() {
   let target = null, label = "";
   if (p && st.showing !== st.pred) {
     target = p;
-    label = 'RL 예측 <b style="color:' + PRED_COLOR + '">' + esc(p.method.toUpperCase()) +
-      " " + esc(PT(p.params)) + "</b> · R=" + f3(p.reward);
+    label = '<b style="color:' + PRED_COLOR + '">RL 예측</b> ' + esc(p.method.toUpperCase()) +
+      " · R " + f3(p.reward);
   } else if (!p && b && st.showing !== keyOf(b)) {
     target = b;
-    label = "보상 최대 <b>" + esc(b.method.toUpperCase()) +
-      " " + esc(PT(b.params)) + "</b> · R=" + f3(b.reward);
+    label = "<b>점수 최대</b> " + esc(b.method.toUpperCase()) + " · R " + f3(b.reward);
   }
   if (!target) { bar.hidden = true; return; }
   bar.hidden = false;
-  bar.innerHTML = "<span>" + label + "</span>" +
-    '<button type="button" id="jump">보기</button>';
+  bar.innerHTML = '<span title="' + esc(target.method.toUpperCase() + " " + PT(target.params)) +
+    '">' + label + "</span>" + '<button type="button" id="jump">보기</button>';
   $("jump").onclick = () => showConfig(target);
 }
 
