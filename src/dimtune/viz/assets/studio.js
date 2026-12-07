@@ -75,6 +75,7 @@ const st = {
   details: {},          // keyOf -> /api/explain result (memoized per session run)
   view: "main",         // which figure is on screen: main | core
   featName: null,       // 변수 분포에서 보고 있는 변수
+  profSort: "abs",      // 군집 성격 정렬: abs | high | low | cluster
   candSort: null,       // 후보 표 정렬 열
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
@@ -230,6 +231,7 @@ async function boot() {
 
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
+  $("prof-sort").addEventListener("change", (e) => { st.profSort = e.target.value; renderProfile(); });
   $("corr-open").addEventListener("click", showCorrOverlay);
   $("cmp-open").addEventListener("click", showCompareOverlay);
 
@@ -584,7 +586,6 @@ function renderCenter() {
   renderSelbar();
   if (st.ccardKey !== st.showing) $("ccard").hidden = true;
   renderInterp();
-  renderRecSide();
   renderStrip();
   renderTraj();
   renderCmpButton();
@@ -829,30 +830,6 @@ function renderInterp() {
     '<details class="interp-prompt"><summary>LLM에 보낼 근거 값</summary><pre>' + esc(r.prompt) + "</pre></details>";
 }
 
-/** 추천 설정을 지금 보는 그림 옆에 나란히. 갈아끼우면 둘을 번갈아 봐야
- *  하므로, 같은 화면에 작게 한 장 더 그려 바로 견주게 한다. */
-function renderRecSide() {
-  const side = $("recside");
-  const p = st.pred && findCand(st.pred);
-  const b = bestCand();
-  const target = (p && st.showing !== st.pred) ? p
-               : (!p && b && st.showing !== keyOf(b)) ? b : null;
-  if (!target || !target.thumb) { side.hidden = true; return; }
-
-  side.hidden = false;
-  $("rs-head").textContent = target === p ? "RL 예측" : "점수 최대";
-  $("rs-method").textContent = target.method.toUpperCase();
-  $("rs-params").textContent = PT(target.params);
-  $("rs-reward").innerHTML = "<small>R</small>" + f3(target.reward);
-  const cv = $("rs-canvas");
-  const box = cv.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.max(80, Math.round(box.width * dpr));
-  cv.height = Math.max(80, Math.round(box.height * dpr));
-  drawThumb(cv, target.thumb, thumbPalette(target), 2.2 * dpr);
-  $("rs-jump").onclick = () => showConfig(target);
-}
-
 /* 후보 설정 표 — 설정값과 점수를 한 화면에. 셀 배경이 곧 막대다. */
 const CAND_SORT_DEFAULT = "reward";
 
@@ -1060,13 +1037,20 @@ function renderProfile() {
   const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
 
   /* 군집별로 칸을 나누면 "C0 안에서의 순위"만 보인다. 전부 한 축에 올리고
-     어느 군집인지는 점으로만 찍어, 이 데이터에서 가장 크게 치우친 변수가
-     무엇인지부터 읽히게 한다. */
+     어느 군집인지는 점으로만 찍는다. 무엇을 먼저 보고 싶은지는 정렬로 고른다. */
   const rows = cl.flatMap((c) =>
     c.top_features.map((f) => ({ id: c.id, name: f.name, effect: f.effect })));
-  rows.sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
+  const mode = st.profSort || "abs";
+  const by = {
+    abs: (x, y) => Math.abs(y.effect) - Math.abs(x.effect),
+    high: (x, y) => y.effect - x.effect,
+    low: (x, y) => x.effect - y.effect,
+    cluster: (x, y) => (x.id - y.id) || (Math.abs(y.effect) - Math.abs(x.effect)),
+  };
+  rows.sort(by[mode] || by.abs);
   const top = rows.slice(0, 12);
-  const maxEff = Math.max(0.5, ...top.map((r) => Math.abs(r.effect)));
+  /* 눈금은 전체 기준 — 정렬을 바꿔도 막대 길이의 뜻이 달라지면 안 된다. */
+  const maxEff = Math.max(0.5, ...rows.map((r) => Math.abs(r.effect)));
 
   const legend = '<div class="cplegend">' + cl.map((c) =>
     '<span title="' + esc(c.size + "개 · " + pct(c.share) +
@@ -1075,24 +1059,25 @@ function renderProfile() {
     (c.purity != null ? " 주로 <b>" + esc(String(c.dominant_label)) + "</b>" : "") +
     "</span>").join("") + "</div>";
 
-  const axis = '<div class="ppaxis"><span>낮음</span><span class="ppmid"></span>' +
-    "<span>높음</span></div>";
-
-  const bars = top.map((r) => {
+  const body = top.map((r) => {
     const w = (50 * Math.abs(r.effect) / maxEff).toFixed(1);
     const up = r.effect >= 0;
-    return '<div class="pprow">' +
-      '<span class="pp-n" title="' + esc(r.name) + '">' +
-        '<i class="pp-c" style="background:' + color(r.id) + '" title="C' + r.id + '"></i>' +
-        esc(r.name) + "</span>" +
-      '<span class="pp-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") +
+    return "<tr>" +
+      '<td><span class="pp-n" title="' + esc(r.name) + ' · C' + r.id + '">' +
+        '<i class="pp-c" style="background:' + color(r.id) + '"></i>' + esc(r.name) + "</span></td>" +
+      '<td><span class="pp-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") +
         "width:" + w + "%;background:" + (up ? T.diverging.high : T.diverging.low) +
-        '"></i></span>' +
-      '<span class="pp-v ' + (up ? "up" : "dn") + '">' + (up ? "+" : "−") +
-        f2(Math.abs(r.effect)) + "</span></div>";
+        '"></i></span></td>' +
+      '<td class="pp-v ' + (up ? "up" : "dn") + '">' + (up ? "+" : "−") +
+        f2(Math.abs(r.effect)) + "</td></tr>";
   }).join("");
 
-  host.innerHTML = legend + axis + bars;
+  host.innerHTML = legend +
+    '<table class="ptable">' +
+    '<colgroup><col class="p-n"><col class="p-b"><col class="p-v"></colgroup>' +
+    '<thead><tr><th>변수</th>' +
+    '<th><span class="pth-ax"><span>낮음</span><span>높음</span></span></th>' +
+    "<th>값</th></tr></thead><tbody>" + body + "</tbody></table>";
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */

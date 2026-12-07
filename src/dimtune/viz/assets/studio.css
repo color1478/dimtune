@@ -224,6 +224,20 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .wbox #sliders { margin-top: 6px; }
 .wbox .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
 
+/* 점수 기준 — 여기를 움직이면 R 열과 정렬이 그 자리에서 바뀐다. */
+.wbox {
+  flex: 0 0 auto; margin-bottom: 8px; padding: 6px 10px 2px;
+  border: 1px solid var(--gridline); border-radius: 7px; background: var(--surface-1);
+}
+.wbox > summary {
+  margin: 0; font-size: 12px; font-weight: 650; color: var(--text-primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.wbox > summary #w-summary { font-weight: 500; color: var(--text-secondary); }
+.wbox[open] { padding-bottom: 8px; }
+.wbox #sliders { margin-top: 6px; }
+.wbox .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
+
 /* 추천 설정은 갈아끼우지 않고 옆에 나란히 둔다 — 두 장을 한 화면에서 본다. */
 .figrow { display: flex; align-items: stretch; gap: 12px; flex: 1 1 auto; }
 .figrow > .plotwrap { flex: 1 1 auto; min-width: 0; }
@@ -470,7 +484,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   .explain { min-height: 78px; margin-top: 7px; padding-top: 7px; }
   button.primary { margin-top: 10px; padding: 7px 18px; }
   #dhist svg { height: 70px; }
-  .pprow { margin-top: 1px; }
+  .ptable tbody td { padding: 1px 0; }
   .crtable td { padding: 2px 0; }
 }
 
@@ -478,7 +492,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
    스크롤로 미루는 것보다 줄여서 한 화면에 두는 쪽이 낫다. */
 @media (max-height: 780px) {
   #panelB .plot canvas.scatter { min-height: 200px; }
-  .pprow:nth-of-type(n+8) { display: none; }        /* 낮은 창: 상위 6개만 */
+  .ptable tbody tr:nth-child(n+8) { display: none; }  /* 낮은 창: 상위 7개만 */
   .crtable tr:nth-child(n+4) { display: none; }     /* 상관 3쌍 */
   #dhist svg { height: 62px; }
   .explain { min-height: 70px; }
@@ -640,7 +654,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .parambar .mchip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
-/* ---- 군집 성격: 하나의 좌우 축. 군집은 점으로만 표시한다 ------------ */
+/* ---- 군집 성격: 좌우 축을 가진 표. 머리글로 정렬을 바꾼다 ---------- */
 .cplegend {
   display: flex; flex-wrap: wrap; gap: 3px 12px; margin-bottom: 8px;
   font-size: 11.5px; color: var(--text-secondary);
@@ -648,29 +662,31 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .cplegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 .cplegend b { color: var(--text-primary); font-weight: 650; }
 
-.ppaxis, .pprow {
-  display: grid; grid-template-columns: minmax(0, 1fr) 136px 40px;
-  align-items: center; gap: 8px;
+.ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ptable col.p-n { width: auto; }
+.ptable col.p-b { width: 136px; }
+.ptable col.p-v { width: 44px; }
+.ptable thead th {
+  font-size: 10.5px; font-weight: 650; color: var(--text-muted);
+  padding: 0 0 3px; border-bottom: 1px solid var(--gridline); white-space: nowrap;
 }
-.ppaxis { font-size: 10.5px; color: var(--text-muted); margin-bottom: 2px; }
-.ppaxis > span:first-child, .ppaxis > span:last-child { display: none; }
-.ppaxis .ppmid {
-  grid-column: 2; display: flex; justify-content: space-between;
-  border-bottom: 1px solid var(--gridline); padding-bottom: 2px;
+.ptable thead th:first-child { text-align: left; }
+.ptable thead th:last-child { text-align: right; }
+.ptable thead .pth-ax { display: flex; justify-content: space-between; padding: 0 2px; }
+.ptable tbody td {
+  padding: 3px 0; border: 0; vertical-align: middle; white-space: nowrap;
 }
-.ppaxis .ppmid::before { content: "낮음"; }
-.ppaxis .ppmid::after { content: "높음"; }
+.ptable tbody tr:hover td { background: #fafaf8; }
 
-.pprow { margin-top: 4px; }
 .pp-n {
   display: flex; align-items: center; min-width: 0;
   font-size: 12px; color: var(--text-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .pp-c { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
-.pp-bar { position: relative; height: 12px; }
+.pp-bar { display: block; position: relative; height: 12px; margin: 0 6px; }
 .pp-bar u {
-  position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px;
+  position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px;
   background: var(--text-muted); margin-left: -0.5px;
 }
 .pp-bar i { position: absolute; top: 1px; height: 10px; border-radius: 2px; }

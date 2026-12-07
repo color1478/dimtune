@@ -114,22 +114,11 @@
       </div>
 
       <div class="figbox" id="figbox" hidden>
-        <div class="figrow">
-          <div class="plotwrap">
-            <div id="plot-main" class="plot"></div>
-            <div id="plot-core" class="plot" hidden></div>
-            <div class="ccard-pop" id="ccard" hidden></div>
-            <div class="selbar" id="selbar" hidden></div>
-          </div>
-
-          <aside class="recside" id="recside" hidden>
-            <div class="rs-head" id="rs-head">추천</div>
-            <div class="rs-fig"><canvas id="rs-canvas"></canvas></div>
-            <div class="rs-m" id="rs-method"></div>
-            <div class="rs-p" id="rs-params"></div>
-            <div class="rs-r" id="rs-reward"></div>
-            <button type="button" id="rs-jump">이 설정 보기</button>
-          </aside>
+        <div class="plotwrap">
+          <div id="plot-main" class="plot"></div>
+          <div id="plot-core" class="plot" hidden></div>
+          <div class="ccard-pop" id="ccard" hidden></div>
+          <div class="selbar" id="selbar" hidden></div>
         </div>
 
         <p class="figcap" id="fig-cap"></p>
@@ -144,7 +133,13 @@
     <section class="panel">
       <h2 class="ph">이 데이터 읽기</h2>
 
-      <h3 class="sh">군집 성격</h3>
+      <h3 class="sh">군집 성격
+        <select id="prof-sort" class="sh-sel" aria-label="정렬">
+          <option value="abs">치우침 큰 순</option>
+          <option value="high">높은 순</option>
+          <option value="low">낮은 순</option>
+          <option value="cluster">군집별</option>
+        </select></h3>
       <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
 
       <h3 class="sh">변수 분포
