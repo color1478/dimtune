@@ -532,7 +532,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 /* 네 칸이 한 화면에 들어가야 한다 — 남는 높이는 군집 성격이 먹고,
    길어질 수 있는 해석만 자기 안에서 스크롤한다. */
-#dprofile { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#dprofile { flex: 1 1 auto; min-height: 168px; overflow-y: auto; }
 #dprofile.waiting { flex: 0 0 auto; }
 #dhist, #dcorr { flex: 0 0 auto; }
 /* 비어 있을 때도 "담는 자리"로 읽히게 점선 트레이로 둔다. */
@@ -662,20 +662,29 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .cplegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 .cplegend b { color: var(--text-primary); font-weight: 650; }
 
-.ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
+/* 후보 설정 표와 같은 규격 — 머리글 고정·클릭 정렬·같은 글자/테두리 */
+.ptable { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .ptable col.p-n { width: auto; }
-.ptable col.p-b { width: 124px; }
+.ptable col.p-b { width: 118px; }
 .ptable col.p-v { width: 44px; }
 .ptable thead th {
-  font-size: 10.5px; font-weight: 650; color: var(--text-muted);
-  padding: 0 0 3px; border-bottom: 1px solid var(--gridline); white-space: nowrap;
+  position: sticky; top: 0; z-index: 2; background: var(--rail);
+  cursor: pointer; user-select: none;
+  font-size: 10.5px; font-weight: 650; color: var(--text-secondary);
+  text-align: right; white-space: nowrap; padding: 5px 2px 6px;
+  border-bottom: 1px solid var(--axis);
 }
+.ptable thead th:hover { color: var(--text-primary); }
 .ptable thead th:first-child { text-align: left; }
-.ptable thead th:last-child { text-align: right; }
-.ptable thead .pth-ax { display: flex; justify-content: space-between; padding: 0 2px; }
-.ptable tbody td {
-  padding: 4px 0; border: 0; vertical-align: middle;
+.ptable thead .pth-ax {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 0 2px; font-weight: 500;
 }
+.ptable thead .pth-k { font-weight: 650; color: var(--text-secondary); }
+.ptable tbody td {
+  padding: 5px 0; border-bottom: 1px solid var(--gridline); vertical-align: middle;
+}
+.ptable tbody tr:last-child td { border-bottom: 0; }
 .ptable tbody tr:hover td { background: #fafaf8; }
 
 .pp-n {
@@ -722,6 +731,16 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .crtable .nb > i { display: block; height: 100%; }
 .corrwrap { overflow: auto; }
+
+/* 상관 히트맵 — 따로 띄우지 않고 이 칸 안에서 본다 */
+#corr-view { display: inline-flex; gap: 4px; margin-left: auto; }
+#corr-view .seg { font-size: 10.5px; padding: 1px 7px; }
+.chgrid { display: block; width: 100%; }
+.chnote {
+  display: flex; align-items: center; gap: 10px; margin-top: 5px;
+  font-size: 11px; color: var(--text-secondary);
+}
+.chnote i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
 
 /* ---- 결과 해석 ------------------------------------------------------- */
 #interp { flex: 1 1 auto; min-height: 44px; margin: 0; overflow-y: auto; }

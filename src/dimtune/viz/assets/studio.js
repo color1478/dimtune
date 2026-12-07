@@ -75,7 +75,8 @@ const st = {
   details: {},          // keyOf -> /api/explain result (memoized per session run)
   view: "main",         // which figure is on screen: main | core
   featName: null,       // 변수 분포에서 보고 있는 변수
-  profSort: "abs",      // 군집 성격 정렬: abs | high | low | cluster
+  profSort: "abs",      // 군집 성격 정렬: abs | high | low | name | cluster
+  corrView: "list",     // 변수 간 관계: list | grid
   candSort: null,       // 후보 표 정렬 열
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
@@ -232,7 +233,12 @@ async function boot() {
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
   $("prof-sort").addEventListener("change", (e) => { st.profSort = e.target.value; renderProfile(); });
-  $("corr-open").addEventListener("click", showCorrOverlay);
+  $("corr-view").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-corr]");
+    if (!b) return;
+    st.corrView = b.dataset.corr;
+    renderCorr();
+  });
   $("cmp-open").addEventListener("click", showCompareOverlay);
 
   /* overlay */
@@ -1045,6 +1051,7 @@ function renderProfile() {
     abs: (x, y) => Math.abs(y.effect) - Math.abs(x.effect),
     high: (x, y) => y.effect - x.effect,
     low: (x, y) => x.effect - y.effect,
+    name: (x, y) => x.name.localeCompare(y.name) || (x.id - y.id),
     cluster: (x, y) => (x.id - y.id) || (Math.abs(y.effect) - Math.abs(x.effect)),
   };
   rows.sort(by[mode] || by.abs);
@@ -1072,12 +1079,28 @@ function renderProfile() {
         f2(Math.abs(r.effect)) + "</td></tr>";
   }).join("");
 
+  /* 머리글을 누르면 그 기준으로 정렬 — 후보 설정 표와 같은 조작. */
+  const mark = (m) => (mode === m ? " ▾" : "");
   host.innerHTML = legend +
     '<table class="ptable">' +
     '<colgroup><col class="p-n"><col class="p-b"><col class="p-v"></colgroup>' +
-    '<thead><tr><th>변수</th>' +
-    '<th><span class="pth-ax"><span>낮음</span><span>높음</span></span></th>' +
-    "<th>값</th></tr></thead><tbody>" + body + "</tbody></table>";
+    '<thead><tr>' +
+    '<th data-sort="' + (mode === "name" ? "cluster" : "name") + '" title="변수 이름순 · 다시 누르면 군집별">' +
+      "변수" + mark("name") + (mode === "cluster" ? " ▾" : "") + "</th>" +
+    '<th data-sort="abs" title="치우침이 큰 순">' +
+      '<span class="pth-ax"><span>낮음</span><span class="pth-k">치우침' + mark("abs") +
+      "</span><span>높음</span></span></th>" +
+    '<th data-sort="' + (mode === "high" ? "low" : "high") + '" title="높은 순 · 다시 누르면 낮은 순">' +
+      "값" + (mode === "high" ? " ▾" : mode === "low" ? " ▴" : "") + "</th>" +
+    "</tr></thead><tbody>" + body + "</tbody></table>";
+
+  host.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      st.profSort = th.dataset.sort;
+      $("prof-sort").value = st.profSort;
+      renderProfile();
+    });
+  });
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
@@ -1157,16 +1180,22 @@ function renderHist() {
   host.innerHTML = svg + '<div class="hlegend">' + means + "</div>";
 }
 
-/* ---- 변수 간 관계: 가장 센 쌍 + 히트맵 --------------------------------- */
+/* ---- 변수 간 관계: 가장 센 쌍 목록 또는 히트맵, 둘 다 이 칸 안에서 ----- */
 function renderCorr() {
   const host = $("dcorr");
   const src = profileSource();
   const R = src && src.relations;
-  $("corr-open").hidden = !(R && R.m.length);
+  const nav = $("corr-view");
+  nav.hidden = !(R && R.m.length);
   if (!R || !R.pairs.length) {
     host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
     return;
   }
+  nav.querySelectorAll("[data-corr]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.corr === st.corrView)));
+
+  if (st.corrView === "grid" && R.m.length) { renderCorrGrid(host, R); return; }
+
   host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
     const w = Math.abs(pr.r);
     const col = pr.r >= 0 ? "var(--diverging-high)" : "var(--diverging-low)";
@@ -1176,6 +1205,41 @@ function renderCorr() {
       '</span><span class="nb"><i style="width:' + (100 * w).toFixed(0) + "%;background:" +
       col + '"></i></span></td></tr>';
   }).join("") + "</tbody></table>";
+}
+
+/** 좁은 칸에 맞춘 히트맵 — 상위 변수만, 이름은 왼쪽과 위쪽에 그대로. */
+function renderCorrGrid(host, R) {
+  const N = Math.min(10, R.names.length);
+  const names = R.names.slice(0, N);
+  const longest = Math.max(...names.map((x) => x.length));
+  const lab = Math.min(132, Math.max(60, 5.1 * longest + 8));
+  const cell = 19;
+  const W = lab + N * cell + 2, H = lab + N * cell + 2;
+  const col = (v) => {
+    const u = Math.min(1, Math.abs(v));
+    return v >= 0 ? "rgba(227,73,72," + (0.07 + 0.83 * u).toFixed(2) + ")"
+                  : "rgba(42,120,214," + (0.07 + 0.83 * u).toFixed(2) + ")";
+  };
+  let g = '<svg class="chgrid" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="변수 간 상관">';
+  names.forEach((nm, i) => {
+    g += '<text x="' + (lab - 4) + '" y="' + (lab + i * cell + cell / 2 + 3) +
+      '" font-size="9" text-anchor="end" fill="var(--text-secondary)">' + esc(nm) + "</text>";
+    g += '<text transform="translate(' + (lab + i * cell + cell / 2 + 3) + "," + (lab - 4) +
+      ') rotate(-90)" font-size="9" text-anchor="start" fill="var(--text-secondary)">' +
+      esc(nm) + "</text>";
+  });
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const v = R.m[i][j];
+      g += '<rect x="' + (lab + j * cell) + '" y="' + (lab + i * cell) + '" width="' + (cell - 1) +
+        '" height="' + (cell - 1) + '" fill="' + col(v) + '"><title>' +
+        esc(names[i] + " ~ " + names[j]) + ": " + v + "</title></rect>";
+    }
+  }
+  g += "</svg>";
+  host.innerHTML = g +
+    '<p class="chnote"><span><i style="background:var(--diverging-high)"></i>같이 커짐</span>' +
+    '<span><i style="background:var(--diverging-low)"></i>반대로</span></p>';
 }
 
 /** 담아 둔 설정끼리의 비교 — 표 · 공유 파라미터 · 값 분포. */
@@ -1215,43 +1279,6 @@ function renderCompareBody() {
   $("overlay-sub").textContent = st.sel.length + "개 담김 · 후보 " + st.pool.length + "개 기준";
 }
 
-/** 상관 히트맵 — 자리를 많이 먹으므로 오버레이로 띄운다. */
-function showCorrOverlay() {
-  const src = profileSource();
-  const R = src && src.relations;
-  if (!R || !R.m.length) return;
-  const n = R.names.length;
-  const longest = Math.max(...R.names.map((x) => x.length));
-  const lab = Math.min(230, Math.max(90, 6.0 * longest + 12));
-  const cell = 28, W = lab + n * cell + 8, H = lab + n * cell + 8;
-  const col = (v) => {
-    const t = Math.min(1, Math.abs(v));
-    return v >= 0 ? "rgba(227,73,72," + (0.08 + 0.82 * t).toFixed(2) + ")"
-                  : "rgba(42,120,214," + (0.08 + 0.82 * t).toFixed(2) + ")";
-  };
-  let g = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" style="max-width:' +
-    Math.max(W, 720) + 'px">';
-  R.names.forEach((nm, i) => {
-    g += '<text x="' + (lab - 5) + '" y="' + (lab + i * cell + cell / 2 + 3.5) +
-      '" font-size="10" text-anchor="end" fill="var(--text-secondary)">' + esc(nm) + "</text>";
-    g += '<text transform="translate(' + (lab + i * cell + cell / 2 + 3.5) + "," + (lab - 5) +
-      ') rotate(-90)" font-size="10" text-anchor="start" fill="var(--text-secondary)">' +
-      esc(nm) + "</text>";
-  });
-  R.m.forEach((row, i) => row.forEach((v, j) => {
-    g += '<rect x="' + (lab + j * cell) + '" y="' + (lab + i * cell) + '" width="' + (cell - 1) +
-      '" height="' + (cell - 1) + '" fill="' + col(v) + '"><title>' +
-      esc(R.names[i] + " ~ " + R.names[j]) + ": " + v + "</title></rect>";
-  }));
-  g += "</svg>";
-
-  $("overlay-title").textContent = "변수 간 상관";
-  $("overlay-sub").textContent = "빨강 = 같이 커짐 · 파랑 = 반대로 움직임 · 덩어리를 가르는 변수 " +
-    R.names.length + "개";
-  $("overlay").hidden = false;
-  $("overlay-body").innerHTML = '<div class="corrwrap">' + g + "</div>";
-  $("overlay-body").scrollTop = 0;
-}
 
 
 /** 열 하나의 눈금 — 후보 전체(pool)의 관측 범위. 담은 것끼리만 재면 항상

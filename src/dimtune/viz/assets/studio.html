@@ -138,6 +138,7 @@
           <option value="abs">치우침 큰 순</option>
           <option value="high">높은 순</option>
           <option value="low">낮은 순</option>
+          <option value="name">변수 이름순</option>
           <option value="cluster">군집별</option>
         </select></h3>
       <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
@@ -147,7 +148,10 @@
       <div id="dhist"></div>
 
       <h3 class="sh">변수 간 관계
-        <button class="link ph-act" id="corr-open" hidden>상관 히트맵</button></h3>
+        <span class="controls ph-act" id="corr-view" role="group" aria-label="보기 전환">
+          <button class="seg" data-corr="list" aria-pressed="true">목록</button>
+          <button class="seg" data-corr="grid" aria-pressed="false">히트맵</button>
+        </span></h3>
       <div id="dcorr"></div>
 
     </section>
