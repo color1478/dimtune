@@ -26,6 +26,18 @@ const EXAMPLES = [
 
 const PRED_COLOR = "#e34948";
 
+/* 지표 열의 짧은 머리글 — 356px 레일에서 한 줄에 들어가야 한다. */
+const SHORT_METRIC = {
+  trustworthiness: "신뢰",
+  continuity: "연속",
+  knn_accuracy: "kNN",
+  distance_correlation: "거리",
+};
+function shortMetric(m) {
+  return SHORT_METRIC[m] || st.catalog.tokens.metric_labels[m].replace(/\s*[(（].*$/, "");
+}
+
+
 /* Plain-language glosses for a non-expert. The metric ones say what the
    metric looks at; the parameter ones state the usual tendency only ("~하는
    편") — the effect is data-dependent and the UI must not promise more. */
@@ -60,10 +72,11 @@ const st = {
   pred: null,           // the RL policy's predicted config key, or null
   trajectory: [],       // the policy's grid walk [{method, params, reward}]
   sel: [],              // D-panel pins, ordered list of keys
-  filters: {},          // axis key -> [lo, hi] or undefined
   details: {},          // keyOf -> /api/explain result (memoized per session run)
   view: "main",         // which figure is on screen: main | core
   featName: null,       // 변수 분포에서 보고 있는 변수
+  candSort: null,       // 후보 표 정렬 열
+  candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
   policyOn: false,
   busy: false,
@@ -116,26 +129,6 @@ function thumbPalette(c) {
   const T = st.catalog.tokens;
   return c.thumb.cluster.map((k) =>
     (k >= 0 && k < T.categorical.length ? T.categorical[k] : T.other));
-}
-
-/* Metric axes shown in C. */
-function axes() {
-  // 300px 레일의 2열 격자 — 라벨은 한 줄에 들어가야 한다.
-  const short = (t) => t.replace(/\s*[(（].*$/, "");
-  return [{ key: "reward", label: "보상 R" }].concat(
-    st.catalog.metrics.map((m) => ({ key: m, label: short(st.catalog.tokens.metric_labels[m]) })));
-}
-function axisValue(c, key) { return key === "reward" ? c.reward : c.metrics[key]; }
-
-function passesFilters(c) {
-  for (const key in st.filters) {
-    const r = st.filters[key];
-    if (!r) continue;
-    const v = axisValue(c, key);
-    if (v == null) continue;                 // unlabeled data: no knn — never hide everything
-    if (v < r[0] || v > r[1]) return false;
-  }
-  return true;
 }
 
 /* ---------------------------------------------------------------- boot(A) */
@@ -230,9 +223,6 @@ async function boot() {
   /* D: 결과 해석 (LLM 자리) */
   $("interp-run").addEventListener("click", runInterpret);
 
-  /* C */
-  $("c-reset").addEventListener("click", () => { st.filters = {}; renderAll(); });
-
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
   $("corr-open").addEventListener("click", showCorrOverlay);
@@ -325,7 +315,7 @@ async function run() {
       { methods: methods, per_method: +$("per-method").value });
 
     st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
-    st.filters = {}; st.details = {}; st.detail = null; st.showing = null;
+    st.details = {}; st.detail = null; st.showing = null;
     DimTuneViz.clearSelection();
     st.interp = null;
     for (let i = 0; i < configs.length; i++) {
@@ -575,42 +565,65 @@ function recCand() {
   return (st.pred && findCand(st.pred)) || bestCand();
 }
 
-/** ③ One plain-language line under the figure: what the intent emphasised,
- *  where this picture stands, and how far to trust it. */
+/** 그림 아래 요약 — 줄글 대신 눈금 세 줄. 무엇을 크게 봤는지(가중치 막대),
+ *  이 설정이 후보 사이 어디인지(점수 띠), 얼마나 믿을지(보존 미터). */
 function renderExplain() {
   const el = $("explain");
   const cur = findCand(st.showing);
   if (!cur || !st.detail) { el.innerHTML = ""; return; }
   const ms = st.catalog.metrics;
-  const top = ms.slice().sort((a, b) => (st.weights[b] || 0) - (st.weights[a] || 0))[0];
+  const T = st.catalog.tokens;
   const uniform = ms.every((m) => Math.abs((st.weights[m] || 0) - 1 / ms.length) < 1e-6);
-  const head = uniform
-    ? "의도 입력 없음 → 지표 4개를 같은 비중으로 봄"
-    : (st.intentText ? "의도 &ldquo;" + esc(st.intentText) + "&rdquo; → " : "직접 조절한 비중 → ") +
-      "가장 크게 본 것: <b>" + MET_PHRASE[top] + "</b> (" + pct(st.weights[top] || 0) + ")";
 
-  const rec = recCand();
+  /* --- 1줄: 의도 -> 가중치. 한 줄짜리 누적 막대가 "무엇을 크게 봤나"를 바로 보여준다. */
+  const segs = ms.map((m, i) => ({
+    m: m, w: st.weights[m] || 0, label: MET_PHRASE[m],
+    color: T.categorical[i % T.categorical.length],
+  })).filter((x) => x.w > 0.001).sort((a, b) => b.w - a.w);
+  const wbar = '<div class="xbar">' + segs.map((x) =>
+    '<i style="width:' + (100 * x.w).toFixed(1) + "%;background:" + x.color + '" title="' +
+    esc(x.label) + " " + pct(x.w) + '"><span>' + esc(x.label) + "</span></i>").join("") + "</div>";
+  const wkey = '<div class="xkey">' + segs.map((x) =>
+    '<span><i style="background:' + x.color + '"></i>' + esc(x.label) +
+    ' <b>' + pct(x.w) + "</b></span>").join("") + "</div>";
+
+  /* --- 2줄: 후보 사이에서의 위치. 점수 축 위에 모든 후보를 눈금으로 깔고 현재를 강조. */
+  const rs = st.pool.map((c) => c.reward);
+  let lo = Math.min(...rs), hi = Math.max(...rs);
+  if (hi - lo < 1e-9) { lo -= 0.005; hi += 0.005; }
+  const at = (v) => (100 * (v - lo) / (hi - lo)).toFixed(1);
   const ranked = st.pool.slice().sort((a, b) => b.reward - a.reward);
   const rank = ranked.findIndex((c) => keyOf(c) === st.showing) + 1;
-  let where;
-  if (rec && keyOf(rec) === st.showing) {
-    where = (st.showing === st.pred ? "RL 정책이 추천한 설정" : "지금 비중 기준 점수 1등") +
-      " · 후보 " + st.pool.length + "개 중 " + rank + "등";
-  } else if (rec) {
-    const d = ms.filter((m) => cur.metrics[m] != null && rec.metrics[m] != null)
-      .map((m) => [m, cur.metrics[m] - rec.metrics[m]])
-      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2);
-    where = "점수 " + f3(cur.reward) + " (추천 " + f3(rec.reward) + ") · 추천보다 " + d.map(([m, v]) =>
-      MET_SHORT[m] + " " + (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3)).join(", ");
-  } else where = "";
+  const rec = recCand();
+  const ticks = st.pool.map((c) => {
+    const k = keyOf(c);
+    const cls = k === st.showing ? " now" : (k === st.pred ? " pred" : "");
+    return '<i class="tk' + cls + '" style="left:' + at(c.reward) + '%" title="' +
+      esc(c.method.toUpperCase() + " " + PT(c.params)) + " R=" + f3(c.reward) + '"></i>';
+  }).join("");
+  const scale = '<div class="xscale"><span class="xs-lo">' + f3(lo) + "</span>" +
+    '<span class="xs-track">' + ticks + "</span>" +
+    '<span class="xs-hi">' + f3(hi) + "</span></div>";
 
+  /* --- 3줄: 믿을 수 있나. 이웃을 잃은 점의 비율을 그대로 길이로. */
   const q = st.detail.clusters_quality || {};
   const lost = q.low_reliability_share;
+  const warn = lost != null && lost > 0.25;
   const trust = lost == null ? "" :
-    "원래 이웃을 절반 넘게 잃은 점 " + pct(lost) +
-    (lost > 0.25 ? " — 덩어리 사이 거리는 해석 주의 (색: 이웃 보존율)" : "");
-  el.innerHTML = '<span class="ex-l1">' + head + (where ? " · " + where : "") + "</span>" +
-    (trust ? '<span class="ex-l2">' + trust + "</span>" : "");
+    '<div class="xrow"><span class="xlab">믿어도 되나</span>' +
+    '<span class="xmeter' + (warn ? " warn" : "") + '"><i style="width:' +
+    (100 * Math.min(1, lost)).toFixed(1) + '%"></i></span>' +
+    '<span class="xval">이웃 잃은 점 ' + pct(lost) + "</span>" +
+    (warn ? '<span class="xnote">덩어리 사이 거리는 해석 주의</span>' : "") + "</div>";
+
+  el.innerHTML =
+    '<div class="xrow"><span class="xlab">' +
+      (uniform ? "같은 비중" : "크게 본 것") + "</span>" + wbar + "</div>" +
+    wkey +
+    '<div class="xrow"><span class="xlab">이 설정</span>' + scale +
+      '<span class="xval"><b>R ' + f3(cur.reward) + "</b> · " + st.pool.length + "개 중 " +
+      rank + "등" + (rec && keyOf(rec) === st.showing ? " · 추천" : "") + "</span></div>" +
+    trust;
 }
 
 /** ① Step sliders for the shown method's parameters. Only grid values are
@@ -799,45 +812,114 @@ function renderRecbar() {
   $("jump").onclick = () => showConfig(target);
 }
 
+/* 후보 설정 표 — 설정값과 점수를 한 화면에. 셀 배경이 곧 막대다. */
+const CAND_SORT_DEFAULT = "reward";
+
+function paramColumns() {
+  const keys = [];
+  Object.values(st.catalog.search_space).forEach((sp) =>
+    Object.keys(sp).forEach((k) => { if (!keys.includes(k)) keys.push(k); }));
+  return keys.filter((k) => st.pool.some((c) => k in c.params));
+}
+
+function candColumns() {
+  const T = st.catalog.tokens;
+  const cols = paramColumns().map((k) => ({
+    key: k, label: k, kind: "param",
+    get: (c) => (k in c.params ? c.params[k] : null),
+    fmt: (v) => String(v),
+  }));
+  cols.push({ key: "reward", label: "R", full: "의도 가중 보상", kind: "score",
+              get: (c) => c.reward, fmt: f3 });
+  st.catalog.metrics.forEach((m) => cols.push({
+    key: m, label: SHORT_METRIC[m] || m, full: T.metric_labels[m], kind: "metric",
+    get: (c) => c.metrics[m], fmt: f3,
+  }));
+  cols.push({ key: "elapsed_sec", label: "초", full: "계산 시간(초)", kind: "time",
+              get: (c) => c.elapsed_sec, fmt: f2 });
+  return cols;
+}
+
 function renderStrip() {
   const host = $("thumbs");
-  if (!st.pool.length) { host.innerHTML = ""; return; }
-  const b = bestCand(), bk = b && keyOf(b);
-  const cs = st.pool.slice().sort((x, y) => y.reward - x.reward);
+  if (!st.pool.length) { host.innerHTML = ""; renderCmpButton(); return; }
 
-  host.innerHTML = cs.map((c) => {
+  const cols = candColumns();
+  const sortKey = st.candSort || CAND_SORT_DEFAULT;
+  const col = cols.find((x) => x.key === sortKey) || cols.find((x) => x.key === "reward");
+  const dir = st.candDesc === false ? 1 : -1;
+  const cs = st.pool.slice().sort((a, b) => {
+    const va = col.get(a), vb = col.get(b);
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return (va > vb ? 1 : va < vb ? -1 : 0) * dir;
+  });
+
+  /* 각 열 눈금은 후보 전체 기준 — 셀 배경이 그 열에서의 위치를 그대로 보여준다. */
+  cols.forEach((cl) => {
+    const vs = st.pool.map(cl.get).filter((v) => v != null && isFinite(+v)).map(Number);
+    if (!vs.length) { cl.sc = null; return; }
+    let lo = Math.min(...vs), hi = Math.max(...vs);
+    if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
+    cl.sc = (v) => 0.08 + 0.92 * (Number(v) - lo) / (hi - lo);
+  });
+
+  const b = bestCand(), bk = b && keyOf(b);
+  const arrow = (k) => (k === sortKey ? (dir < 0 ? " ▾" : " ▴") : "");
+  const head = "<tr><th class=\"ct-m\">기법</th>" +
+    cols.map((cl) => '<th class="ct-' + cl.kind + '" data-sort="' + esc(cl.key) + '" title="' +
+      esc(cl.full || cl.label) + ' — 눌러서 정렬">' + esc(cl.label) + arrow(cl.key) + "</th>").join("") +
+    '<th class="ct-pin"></th></tr>';
+
+  const body = cs.map((c) => {
     const k = keyOf(c);
-    const cls = ["scell",
-      k === st.showing ? "showing" : "",
-      k === st.pred ? "pred" : "",
-      passesFilters(c) ? "" : "dim"].filter(Boolean).join(" ");
-    const badges =
-      (k === st.pred ? '<span class="nbadge pred">RL 예측</span>' : "") +
-      (k === bk ? '<span class="nbadge best">R 최대</span>' : "");
+    const mc = methodColor(c.method);
+    const cls = [k === st.showing ? "now" : "", k === st.pred ? "pred" : ""].filter(Boolean).join(" ");
+    const cells = cols.map((cl) => {
+      const v = cl.get(c);
+      if (v == null) return '<td class="fill none">·</td>';
+      const w = cl.sc ? Math.max(0, Math.min(1, cl.sc(v))) : 0;
+      const tint = cl.kind === "param" ? "var(--gridline)"
+                 : cl.kind === "time" ? "rgba(137,135,129,.35)" : mc;
+      const op = cl.kind === "param" ? 0.55 : (cl.kind === "score" ? 0.5 : 0.26);
+      return '<td class="fill ' + cl.kind + '">' +
+        '<i style="width:' + (100 * w).toFixed(1) + "%;background:" + tint +
+        ";opacity:" + op + '"></i><span>' + esc(cl.fmt(v)) + "</span></td>";
+    }).join("");
     const pinned = st.sel.includes(k);
-    return '<div class="' + cls + '" data-k="' + esc(k) + '" role="button" tabindex="0">' +
-      (badges ? '<span class="sbadges">' + badges + "</span>" : "") +
-      '<button class="pin' + (pinned ? " on" : "") + '" type="button" title="로컬 탐색에 담기">' +
-      (pinned ? "담김" : "＋담기") + "</button>" +
-      '<canvas width="132" height="96" style="border-color:' + methodColor(c.method) + '"></canvas>' +
-      '<div class="slab">' + esc(c.method.toUpperCase()) +
-      ' <span class="sr">R=' + f3(c.reward) + "</span>" +
-      "<small>" + esc(PT(c.params)) + "</small></div></div>";
+    return '<tr class="' + cls + '" data-k="' + esc(k) + '" tabindex="0">' +
+      '<td class="ct-m"><span class="dot" style="background:' + mc + '"></span>' +
+      esc(c.method.toUpperCase()) +
+      (k === st.pred ? '<span class="tbadge pred">RL</span>' : "") +
+      (k === bk ? '<span class="tbadge best">최대</span>' : "") + "</td>" +
+      cells +
+      '<td class="ct-pin"><button class="pin' + (pinned ? " on" : "") +
+      '" type="button" title="설정 비교에 담기">' + (pinned ? "담김" : "＋") + "</button></td></tr>";
   }).join("");
+
+  host.innerHTML = '<div class="ctwrap"><table class="ctable"><thead>' + head +
+    "</thead><tbody>" + body + "</tbody></table></div>";
 
   renderCmpButton();
 
-  host.querySelectorAll(".scell").forEach((cell) => {
-    const c = findCand(cell.dataset.k);
-    if (c && c.thumb) drawThumb(cell.querySelector("canvas"), c.thumb, thumbPalette(c));
+  host.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      if (st.candSort === k) st.candDesc = !(st.candDesc !== false);
+      else { st.candSort = k; st.candDesc = true; }
+      renderStrip();
+    });
+  });
+  host.querySelectorAll("tbody tr").forEach((tr) => {
+    const c = findCand(tr.dataset.k);
     const open = () => showConfig(c);
-    cell.addEventListener("click", open);
-    cell.addEventListener("keydown", (e) => {
+    tr.addEventListener("click", (e) => { if (!e.target.closest(".pin")) open(); });
+    tr.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
     });
-    cell.querySelector(".pin").addEventListener("click", (e) => {
+    tr.querySelector(".pin").addEventListener("click", (e) => {
       e.stopPropagation();
-      toggleSelect(cell.dataset.k);
+      toggleSelect(tr.dataset.k);
     });
   });
 }
@@ -907,133 +989,6 @@ function toggleSelect(key) {
   renderCompareBody();
 }
 
-/* ========================================================= 설정 평가 패널 */
-const BINS = 22;
-
-function renderC() {
-  const host = $("c-axes");
-  if (!st.pool.length) {
-    host.innerHTML = '<p class="hint">분석을 실행하면 지표별 분포가 나옵니다</p>';
-    $("c-reset").hidden = true;
-    return;
-  }
-  $("c-reset").hidden = !Object.values(st.filters).some(Boolean);
-  const nPass = st.pool.filter(passesFilters).length;
-
-  host.innerHTML = axes().map((a) => {
-    const r = st.filters[a.key];
-    return '<div class="caxis" data-axis="' + a.key + '">' +
-      '<div class="cx-head"><span>' + esc(a.label) + "</span>" +
-      (r ? '<span class="range">' + f2(r[0]) + "–" + f2(r[1]) + "</span>" : "") +
-      (a.key === "reward" ? '<span class="nsel">' + nPass + "/" + st.pool.length + "</span>" : "") +
-      "</div>" +
-      '<div class="cx-plot"><svg></svg><div class="brushband"></div></div></div>';
-  }).join("");
-
-  host.querySelectorAll(".caxis").forEach((el) => {
-    const key = el.dataset.axis;
-    const vals = st.pool.map((c) => axisValue(c, key)).filter((v) => v != null);
-    const svg = el.querySelector("svg");
-    if (!vals.length) { svg.outerHTML = '<p class="hint">레이블 없음</p>'; return; }
-    drawHist(svg, el, key, vals);
-  });
-}
-
-function drawHist(svg, el, key, vals) {
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  if (hi - lo < 1e-9) { lo -= 0.01; hi += 0.01; }
-  const pad = (hi - lo) * 0.04; lo -= pad; hi += pad;
-  const counts = new Array(BINS).fill(0);
-  const selCounts = new Array(BINS).fill(0);
-  st.pool.forEach((c) => {
-    const v = axisValue(c, key);
-    if (v == null) return;
-    const b = Math.min(BINS - 1, Math.floor((v - lo) / (hi - lo) * BINS));
-    counts[b]++;
-    if (st.sel.includes(keyOf(c))) selCounts[b]++;
-  });
-  /* 컨테이너의 실제 픽셀 크기로 그린다 — 고정 viewBox를 늘리면 축 글자가 찌그러진다. */
-  const plot = el.querySelector(".cx-plot");
-  const box = plot.getBoundingClientRect();
-  const W = Math.max(140, Math.round(box.width));
-  const H = Math.max(34, Math.round(box.height));
-  const padL = 19, padR = 4, padT = 5, padB = 13;   /* gutters for the ticks */
-  const pw = W - padL - padR, phh = H - padT - padB;
-  const cmax = Math.max(1, ...counts);
-  const bw = pw / BINS;
-  const r = st.filters[key];
-  const base = padT + phh;
-  let s = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none">';
-
-  /* y축은 개수 — 눈금선 두 줄만 */
-  const yTicks = cmax >= 4 ? [cmax, Math.round(cmax / 2)] : [cmax];
-  yTicks.forEach((t) => {
-    const y = base - phh * t / cmax;
-    s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y +
-         '" stroke="var(--gridline)" stroke-width="1" stroke-dasharray="2 3"/>';
-    s += '<text x="' + (padL - 3) + '" y="' + (y + 3) + '" font-size="8" text-anchor="end" ' +
-         'fill="var(--text-muted)">' + t + "</text>";
-  });
-
-  for (let b = 0; b < BINS; b++) {
-    const x = padL + b * bw, v0 = lo + (hi - lo) * b / BINS, v1 = lo + (hi - lo) * (b + 1) / BINS;
-    const inR = !r || (v1 >= r[0] && v0 <= r[1]);
-    const h = phh * counts[b] / cmax;
-    s += '<rect x="' + (x + 0.5) + '" y="' + (base - h) + '" width="' + (bw - 1) +
-         '" height="' + h + '" fill="' + (inR ? "var(--series-1)" : "var(--gridline)") +
-         '" opacity="' + (inR ? 0.55 : 0.9) + '"/>';
-    if (selCounts[b]) {
-      const hs = phh * selCounts[b] / cmax;
-      s += '<rect x="' + (x + 0.5) + '" y="' + (base - hs) + '" width="' + (bw - 1) +
-           '" height="' + hs + '" fill="var(--text-primary)" opacity="0.85"/>';
-    }
-  }
-
-  /* axes: baseline + a tick every quarter of the value range */
-  s += '<line x1="' + padL + '" y1="' + base + '" x2="' + (W - padR) + '" y2="' + base +
-       '" stroke="var(--axis)" stroke-width="1"/>';
-  s += '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + base +
-       '" stroke="var(--axis)" stroke-width="1"/>';
-  const NT = 4;
-  for (let i = 0; i <= NT; i++) {
-    const x = padL + pw * i / NT;
-    s += '<line x1="' + x + '" y1="' + base + '" x2="' + x + '" y2="' + (base + 3) +
-         '" stroke="var(--axis)" stroke-width="1"/>';
-    const anchor = i === 0 ? "start" : i === NT ? "end" : "middle";
-    s += '<text x="' + x + '" y="' + (H - 2) + '" font-size="8" text-anchor="' + anchor +
-         '" fill="var(--text-muted)">' + f2(lo + (hi - lo) * i / NT) + "</text>";
-  }
-  s += "</svg>";
-  svg.outerHTML = s;
-
-  /* brush — values map off the plot area, which now starts at padL */
-  const band = el.querySelector(".brushband");
-  let startX = null;
-  const toVal = (px) => lo + (hi - lo) * Math.max(0, Math.min(1, (px - padL) / pw));
-  plot.addEventListener("pointerdown", (ev) => {
-    startX = ev.clientX - plot.getBoundingClientRect().left;
-    plot.setPointerCapture(ev.pointerId);
-  });
-  plot.addEventListener("pointermove", (ev) => {
-    if (startX == null) return;
-    const x = ev.clientX - plot.getBoundingClientRect().left;
-    band.style.display = "block";
-    band.style.left = Math.min(startX, x) + "px";
-    band.style.width = Math.abs(x - startX) + "px";
-  });
-  plot.addEventListener("pointerup", (ev) => {
-    if (startX == null) return;
-    const x = ev.clientX - plot.getBoundingClientRect().left;
-    const wpx = Math.abs(x - startX);
-    band.style.display = "none";
-    if (wpx < 5) delete st.filters[key];           /* a click clears this axis */
-    else st.filters[key] = [toVal(Math.min(startX, x)), toVal(Math.max(startX, x))];
-    startX = null;
-    renderAll();
-  });
-  plot.addEventListener("pointercancel", () => { startX = null; band.style.display = "none"; });
-}
-
 /* ===================================================== 데이터 패널 (우측) */
 function renderD() {
   renderProfile();
@@ -1045,7 +1000,7 @@ function selConfigs() {
   return st.sel.map(findCand).filter(Boolean);
 }
 
-/* ---- 덩어리별 성격: 이 덩어리를 만든 변수가 무엇인지 ------------------- */
+/* ---- 군집 성격: 변수 이름이 아니라 치우친 방향과 크기를 그린다 --------- */
 function renderProfile() {
   const host = $("dprofile");
   const cl = st.detail && st.detail.clusters;
@@ -1055,20 +1010,29 @@ function renderProfile() {
   }
   const T = st.catalog.tokens;
   const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
+  /* 눈금은 모든 군집에 공통 — 군집끼리 막대 길이를 비교할 수 있어야 한다. */
+  const maxEff = Math.max(0.5, ...cl.flatMap((c) => c.top_features.map((f) => Math.abs(f.effect))));
 
   host.innerHTML = cl.map((c) => {
-    const feats = c.top_features.slice(0, 3).map((f) =>
-      '<span class="fchip' + (f.effect >= 0 ? " up" : " dn") + '">' + esc(f.name) +
-      (f.effect >= 0 ? " 높음" : " 낮음") + "</span>").join("");
-    const lab = c.dominant_label != null
-      ? ' · 주로 <b>' + esc(String(c.dominant_label)) + "</b> (" + pct(c.purity) + ")" : "";
-    return '<div class="cprow" data-c="' + c.id + '">' +
+    const rows = c.top_features.slice(0, 4).map((f) => {
+      const w = (50 * Math.abs(f.effect) / maxEff).toFixed(1);
+      const up = f.effect >= 0;
+      return '<div class="pfrow"><span class="pf-n" title="' + esc(f.name) + '">' + esc(f.name) +
+        "</span>" +
+        '<span class="pf-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") +
+        "width:" + w + "%;background:" + (up ? T.diverging.high : T.diverging.low) +
+        '"></i></span>' +
+        '<span class="pf-v">' + (up ? "+" : "−") + f2(Math.abs(f.effect)) + "</span></div>";
+    }).join("");
+    const lab = c.purity != null
+      ? "주로 <b>" + esc(String(c.dominant_label)) + "</b> " + pct(c.purity)
+      : "레이블 없음";
+    return '<div class="cprow">' +
       '<div class="cp-head"><span class="dot" style="background:' + color(c.id) + '"></span>' +
-      "<b>C" + c.id + "</b><span class=\"cp-n\">" + c.size.toLocaleString() + "개 · " +
-      pct(c.share) + "</span></div>" +
-      '<div class="cp-lab">' + (lab ? lab.replace(/^ · /, "") : "레이블 없음") + "</div>" +
-      '<div class="fchips">' + feats + "</div></div>";
-  }).join("");
+      "<b>C" + c.id + "</b><span class=\"cp-sub\">" + lab + "</span>" +
+      '<span class="cp-n">' + c.size.toLocaleString() + "개 · " + pct(c.share) + "</span></div>" +
+      rows + "</div>";
+  }).join("") + '<p class="dtnote">왼쪽 = 전체 평균보다 낮음 · 오른쪽 = 높음 (σ)</p>';
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
@@ -1228,16 +1192,6 @@ function showCorrOverlay() {
   $("overlay-body").scrollTop = 0;
 }
 
-/* 지표 열의 짧은 머리글 — 356px 레일에서 한 줄에 들어가야 한다. */
-const SHORT_METRIC = {
-  trustworthiness: "신뢰",
-  continuity: "연속",
-  knn_accuracy: "kNN",
-  distance_correlation: "거리",
-};
-function shortMetric(m) {
-  return SHORT_METRIC[m] || st.catalog.tokens.metric_labels[m].replace(/\s*[(（].*$/, "");
-}
 
 /** 열 하나의 눈금 — 후보 전체(pool)의 관측 범위. 담은 것끼리만 재면 항상
  *  최솟값이 0이 되어 "제일 나쁨"처럼 보인다. */
@@ -1379,7 +1333,7 @@ function renderD3(host, pname) {
   if (!grid.length) { host.innerHTML = '<p class="hint">해당 기법 없음</p>'; return; }
 
   const counts = grid.map(() => 0), selCounts = grid.map(() => 0);
-  st.pool.filter(passesFilters).forEach((c) => {
+  st.pool.forEach((c) => {
     if (!(pname in c.params)) return;
     const i = grid.findIndex((v) => String(v) === String(c.params[pname]));
     if (i < 0) return;
@@ -1439,11 +1393,8 @@ async function showOverlay(cfg) {
 
 /* ---------------------------------------------------------------- render */
 function renderAll() {
-  const ready = st.pool.length > 0;
-  $("advC").classList.toggle("locked", !ready);
   $("advE").classList.toggle("locked", !st.sessionId);
   renderCenter();
-  renderC();
   renderD();
 }
 

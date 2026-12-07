@@ -179,29 +179,11 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .wrow input[type="range"] { width: 100%; accent-color: var(--series-1); }
 #sliders { margin-top: 8px; }
 
-/* ---- 설정 평가: 브러시 가능한 히스토그램 ---- */
-#c-axes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
-#c-axes > .hint { grid-column: 1 / -1; }
-.caxis { margin-bottom: 4px; }
-.caxis .cx-head {
-  display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px;
-  font-size: 11px; font-weight: 600; color: var(--text-primary);
-}
-.caxis .cx-head .range { font-size: 11px; font-weight: 500; color: var(--series-1); }
-.caxis .cx-head .nsel { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.cx-plot { position: relative; height: 28px; cursor: crosshair; }
-.cx-plot svg { display: block; width: 100%; height: 100%; }
-.cx-plot .brushband {
-  position: absolute; top: 0; bottom: 10px; display: none;
-  background: rgba(42,120,214,0.14); border: 1px solid var(--series-1); border-bottom: 0;
-  pointer-events: none;
-}
-
 /* ---- 차원 축소 결과 + 후보 스트립 ---- */
 .figbox {
   border: 1px solid var(--axis); border-radius: 10px;
   background: var(--surface-1); padding: 10px 14px 12px;
-  flex: 0 0 auto; overflow: hidden;
+  flex: 0 0 auto;
 }
 #panelB .plot canvas.scatter { height: min(42vh, 470px); }
 
@@ -234,38 +216,61 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .b-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .b-legend .frame { display: inline-block; width: 10px; height: 10px; border: 2px solid #e34948; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 
-#thumbs { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 4px; }
-.scell {
-  flex: 0 0 132px; position: relative; cursor: pointer; text-align: center;
-  transition: opacity .15s;
+/* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
+.ctwrap { overflow: auto; max-height: 188px; }
+.ctable {
+  width: 100%; border-collapse: collapse; font-size: 11.5px;
+  font-variant-numeric: tabular-nums; table-layout: auto;
 }
-.scell canvas {
-  display: block; width: 132px; height: 96px;
-  background: #fff; border: 2px solid var(--other); border-radius: 7px;
-  box-shadow: 0 1px 3px rgba(11,11,11,.08);
+.ctable thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--surface-1); cursor: pointer; user-select: none;
+  font-size: 10.5px; font-weight: 650; color: var(--text-muted);
+  text-align: right; white-space: nowrap; padding: 4px 8px 5px;
+  border-bottom: 1px solid var(--axis);
 }
-.scell.dim { opacity: .22; }
-.scell.showing canvas { outline: 3px solid var(--text-primary); outline-offset: 1.5px; }
-.scell.pred canvas { border-color: #e34948 !important; box-shadow: 0 0 0 2px #e3494855; }
-.scell .sbadges { position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
-  display: flex; gap: 4px; z-index: 2; white-space: nowrap; }
-.scell .nbadge {
-  font-size: 9px; font-weight: 700; letter-spacing: .02em;
-  padding: 1px 7px; border-radius: 999px; color: #fff;
+.ctable thead th:hover { color: var(--text-primary); }
+.ctable thead th.ct-m, .ctable thead th.ct-pin { text-align: left; cursor: default; }
+.ctable tbody td {
+  padding: 0; border-bottom: 1px solid var(--gridline);
+  white-space: nowrap; height: 21px;
 }
-.scell .nbadge.pred { background: #e34948; }
-.scell .nbadge.best { background: var(--text-primary); }
-.scell .slab { margin-top: 5px; font-size: 11px; font-weight: 600; color: var(--text-primary); line-height: 1.3; }
-.scell .slab small { display: block; font-weight: 500; color: var(--text-muted); font-size: 10.5px; }
-.scell .slab .sr { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.scell .pin {
-  position: absolute; top: 4px; right: 4px; z-index: 2;
-  font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; line-height: 1;
-  padding: 3px 6px; border-radius: 6px;
-  border: 1px solid var(--axis); background: rgba(255,255,255,.94); color: var(--text-secondary);
+.ctable tbody tr { cursor: pointer; }
+.ctable tbody tr:hover td { background: #fafaf8; }
+.ctable tbody tr.now td { background: #eef4fc; }
+.ctable tbody tr.now td:first-child { box-shadow: inset 3px 0 0 var(--text-primary); }
+.ctable tbody tr.pred td:first-child { box-shadow: inset 3px 0 0 #e34948; }
+.ctable tbody tr:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+
+.ctable td.ct-m, .ctable th.ct-m { padding: 0 10px 0 9px; font-weight: 650; white-space: nowrap; }
+.ctable td.ct-m .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
+.ctable .tbadge {
+  display: inline-block; margin-left: 5px; font-size: 8.5px; font-weight: 700;
+  line-height: 1.7; padding: 0 5px; border-radius: 999px; color: #fff;
 }
-.scell .pin:hover { color: var(--text-primary); border-color: var(--text-primary); }
-.scell .pin.on { background: var(--text-primary); color: #fff; border-color: var(--text-primary); }
+.ctable .tbadge.pred { background: #e34948; }
+.ctable .tbadge.best { background: var(--text-primary); }
+
+/* 숫자 칸: 왼쪽에서 차오르는 배경 + 그 위에 오른쪽 정렬된 값 */
+.ctable td.fill { position: relative; text-align: right; padding: 0 8px; min-width: 46px; }
+.ctable td.fill > i {
+  position: absolute; left: 0; top: 2px; bottom: 2px;
+  display: block; border-radius: 0 2px 2px 0;
+}
+.ctable td.fill > span { position: relative; z-index: 1; }
+.ctable td.fill.none { color: var(--text-muted); text-align: center; }
+.ctable td.fill.score > span { font-weight: 700; }
+.ctable td.fill.param > span { color: var(--text-secondary); }
+.ctable td.fill.time > span { color: var(--text-muted); font-size: 10.5px; }
+
+.ctable td.ct-pin, .ctable th.ct-pin { width: 28px; padding: 0 4px; text-align: center; }
+.ctable .pin {
+  font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; line-height: 1.5;
+  padding: 0 5px; border-radius: 5px;
+  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-secondary);
+}
+.ctable .pin:hover { color: var(--text-primary); border-color: var(--text-primary); }
+.ctable .pin.on { background: var(--text-primary); color: #fff; border-color: var(--text-primary); }
 
 #traj {
   display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
@@ -407,7 +412,6 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   .caxis .cx-head { font-size: 10.5px; margin-bottom: 1px; }
   #panelB .plot canvas.scatter { height: min(38vh, 400px); }
   button.primary { margin-top: 8px; padding: 7px 18px; }
-  .scell canvas { height: 84px; }
 }
 
 
@@ -424,19 +428,16 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 #panelAdv { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 #panelAdv #adv { display: flex; flex-direction: column; min-height: 0; }
 #panelAdv #adv[open] { flex: 1 1 auto; }
-#advC { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
-#c-axes { flex: 1 1 auto; min-height: 0; grid-auto-rows: 1fr; }
-.caxis  { display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; }
-.cx-plot { flex: 1 1 auto; height: auto; min-height: 20px; }
-.cx-plot { background: #fff; border: 1px solid var(--gridline); border-radius: 4px; }
 
 /* 가운데: 산점도가 남는 높이를 전부 차지하고, 스트립은 바닥에 고정 */
-.centercol .panel { flex: 1 1 auto; min-height: 0; }
-.figbox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-#panelB .plot { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.centercol .panel { flex: 1 1 auto; }
+.figbox { flex: 1 1 auto; display: flex; flex-direction: column; }
+#panelB .plot { flex: 1 1 auto; display: flex; flex-direction: column; }
 /* flex-basis 0 필수 — height:auto면 ResizeObserver가 무한 루프에 빠진다. */
-#panelB .plot .scatter-shell { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-#panelB .plot canvas.scatter { flex: 1 1 0; height: 0; min-height: 0; }
+/* 그림이 바닥을 깔고, 모자라면 가운데 열이 스크롤한다.
+   바닥은 캔버스에 주되 껍질의 min-height:0을 풀어야 위로 전달된다. */
+#panelB .plot .scatter-shell { flex: 1 1 0; display: flex; flex-direction: column; }
+#panelB .plot canvas.scatter { flex: 1 1 0; height: 0; min-height: 320px; }
 #panelB .plot [data-slot=legend] { flex: 0 0 auto; }
 .figcap { flex: 0 0 auto; }
 
@@ -457,15 +458,10 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 
 /* 구역 라벨은 작게, 수치는 고정폭으로 */
 .sh { font-size: 11.5px; letter-spacing: .01em; }
-.scell .slab, #d3 text { font-variant-numeric: tabular-nums; }
-
-
-/* viz.css의 리포트용 섹션 간격은 앱 셸에서만 해제한다(오버레이는 유지). */
-.app section { margin-top: 0; }
 
 
 /* ---- 결과 그림 위의 선택 · 군집 카드 · 설명 한 줄 · 파라미터 조절 ---- */
-.plotwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.plotwrap { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; }
 #drag-modes { margin-left: 4px; }
 .ccard-pop {
   position: absolute; top: 30px; right: 8px; z-index: 7; width: 260px;
@@ -497,12 +493,50 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   padding: 3px 10px; border-radius: 6px; border: 1px solid var(--series-1);
   background: var(--surface-1); color: var(--series-1);
 }
-.explain { flex: 0 0 auto; margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
-.explain b { color: var(--text-primary); font-weight: 600; }
-.explain .ex-l1, .explain .ex-l2 { display: block; }
-.explain .ex-l2 { color: var(--text-muted); font-size: 11.5px; }
+/* ---- 그림 아래 요약: 줄글 대신 눈금 ---- */
+.explain { flex: 0 0 auto; margin: 7px 0 0; font-size: 11.5px; color: var(--text-secondary); }
+.explain b { color: var(--text-primary); font-weight: 650; }
+.xrow { display: flex; align-items: center; gap: 9px; margin-top: 4px; }
+.xlab { flex: 0 0 62px; font-size: 11px; color: var(--text-muted); text-align: right; }
+.xval { flex: 0 0 auto; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xnote { font-size: 11px; color: #c0392b; }
+
+/* 가중치 누적 막대 — 칸이 넓으면 이름이 막대 안에 들어간다 */
+.xbar { flex: 1 1 auto; display: flex; height: 15px; border-radius: 4px; overflow: hidden; min-width: 0; }
+.xbar > i {
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+  font-style: normal; font-size: 9.5px; font-weight: 650; color: #fff;
+}
+.xbar > i > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.xkey {
+  display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 3px 0 0 71px;
+  font-size: 10.5px; color: var(--text-muted);
+}
+.xkey i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
+.xkey b { color: var(--text-secondary); font-weight: 650; }
+
+/* 후보 점수 축 — 모든 후보를 눈금으로, 현재 설정을 굵게 */
+.xscale { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.xscale .xs-lo, .xscale .xs-hi { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.xs-track {
+  position: relative; flex: 1 1 auto; height: 14px; min-width: 0;
+  background: linear-gradient(var(--gridline), var(--gridline)) left center / 100% 2px no-repeat;
+}
+.xs-track .tk {
+  position: absolute; top: 3px; width: 2px; height: 8px; margin-left: -1px;
+  background: var(--axis); border-radius: 1px;
+}
+.xs-track .tk.pred { background: #e34948; height: 11px; top: 1.5px; }
+.xs-track .tk.now {
+  background: var(--text-primary); width: 3px; height: 14px; top: 0; margin-left: -1.5px;
+}
+
+/* 신뢰 미터 */
+.xmeter { flex: 1 1 auto; height: 7px; border-radius: 4px; background: var(--gridline); overflow: hidden; min-width: 0; }
+.xmeter > i { display: block; height: 100%; background: var(--series-1); }
+.xmeter.warn > i { background: #e34948; }
 .parambar {
-  flex: 0 0 auto; margin-top: 8px; padding: 7px 10px 8px;
+  flex: 0 0 auto; margin-top: 7px; padding: 5px 10px 6px;
   border: 1px solid var(--gridline); border-radius: 8px; background: #fafbfc;
 }
 .parambar .pb-head { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 2px; }
@@ -528,15 +562,19 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .cp-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .cp-head .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
 .cp-head .cp-n { margin-left: auto; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.cp-lab { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
-.fchips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
-.fchip {
-  font-size: 10px; line-height: 1.7; padding: 0 6px; border-radius: 999px;
-  border: 1px solid var(--border); color: var(--text-secondary);
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.cp-head .cp-sub { font-size: 10.5px; color: var(--text-secondary); font-weight: 400; }
+.cp-head .cp-sub b { color: var(--text-primary); font-weight: 650; }
+
+/* 변수별 치우침 — 가운데가 전체 평균, 좌우 길이가 크기 */
+.pfrow {
+  display: grid; grid-template-columns: minmax(0, 1fr) 104px 34px;
+  align-items: center; gap: 6px; margin-top: 2px;
 }
-.fchip.up { border-color: #f0c7c7; background: #fdf4f4; color: #9c3b3a; }
-.fchip.dn { border-color: #c8d9f2; background: #f3f7fd; color: #27568f; }
+.pf-n { font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-bar { position: relative; height: 8px; }
+.pf-bar u { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--axis); }
+.pf-bar i { position: absolute; top: 1px; height: 6px; border-radius: 2px; }
+.pf-v { font-size: 10px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* ---- 변수 분포 ------------------------------------------------------- */
 #dhist svg { display: block; width: 100%; height: 92px; }
