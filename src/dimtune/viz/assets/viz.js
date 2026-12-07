@@ -358,8 +358,15 @@ function attachHover(canvas, tip, S, rowsFor) {
     tip.innerHTML = '<div class="t-h">점 #' + (S.index ? S.index[bi] : bi) + "</div>" +
       rowsFor(bi).map((r) => '<div class="t-r"><span>' + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></div>").join("");
     tip.style.opacity = 1;
-    tip.style.left = Math.min(Math.max(0, mx + 14), rect.width - tip.offsetWidth) + "px";
-    tip.style.top = Math.min(Math.max(0, my - tip.offsetHeight - 10), rect.height - tip.offsetHeight) + "px";
+    /* 커서가 아니라 집힌 점 옆에 붙인다 — 반경 24px 안에서 집으므로 커서에
+       맞추면 설명이 가리키는 점에서 떨어져 보인다. 오른쪽에 자리가 없으면
+       점의 왼쪽으로 넘긴다. */
+    const px = geom.px(bi), py = geom.py(bi), gap = 12;
+    const tw = tip.offsetWidth;
+    const left = (px + gap + tw > rect.width) ? px - gap - tw : px + gap;
+    tip.style.left = Math.max(0, Math.min(left, rect.width - tw)) + "px";
+    const th = tip.offsetHeight;
+    tip.style.top = Math.max(0, Math.min(py - th / 2, rect.height - th)) + "px";
   });
   canvas.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
 }

@@ -77,6 +77,7 @@ const st = {
   featName: null,       // 변수 분포에서 보고 있는 변수
   profSort: "abs",      // 군집 성격 정렬: abs | high | low | name | cluster
   interpOpen: true,     // 한 줄 정리 카드를 띄워 둘지
+  corrBig: false,       // 변수 간 관계를 크게 볼지
   candSort: null,       // 후보 표 정렬 열
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
@@ -233,6 +234,12 @@ async function boot() {
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
   $("prof-sort").addEventListener("change", (e) => { st.profSort = e.target.value; renderProfile(); });
+  $("corr-size").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-size]");
+    if (!b) return;
+    st.corrBig = b.dataset.size === "big";
+    renderCorr();
+  });
   $("interp-close").addEventListener("click", () => { st.interpOpen = false; renderInterp(); });
   $("interp-toggle").addEventListener("click", () => {
     st.interpOpen = !st.interpOpen;
@@ -879,9 +886,9 @@ function candColumns() {
     get: (c) => (k in c.params ? c.params[k] : null),
     fmt: (v) => String(v),
   }));
-  const f3s = f3;
+  const f3s = (v) => f3(v).replace(/^0\./, ".");
   cols.push({ key: "reward", label: "R", full: "의도 가중 보상", kind: "score",
-              get: (c) => c.reward, fmt: f3s });
+              get: (c) => c.reward, fmt: f3 });
   st.catalog.metrics.forEach((m) => cols.push({
     key: m, label: SHORT_METRIC[m] || m, full: T.metric_labels[m], kind: "metric",
     get: (c) => c.metrics[m], fmt: f3s,
@@ -1215,6 +1222,8 @@ function renderCorr() {
     grid.innerHTML = "";
     return;
   }
+  $("corr-size").querySelectorAll("[data-size]").forEach((b) =>
+    b.setAttribute("aria-pressed", String((b.dataset.size === "big") === st.corrBig)));
   renderCorrGrid(grid, R);
 
   host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
@@ -1228,25 +1237,29 @@ function renderCorr() {
   }).join("") + "</tbody></table>";
 }
 
-/** 좁은 칸에 맞춘 히트맵 — 상위 변수만, 이름은 왼쪽과 위쪽에 그대로. */
+/** 히트맵 — 기본은 칸에 맞추고, '크게'는 칸을 키워 스크롤로 본다. */
 function renderCorrGrid(host, R) {
-  const N = Math.min(10, R.names.length);
+  const big = st.corrBig;
+  host.classList.toggle("big", big);
+  const N = Math.min(big ? 16 : 10, R.names.length);
   const names = R.names.slice(0, N);
   const longest = Math.max(...names.map((x) => x.length));
-  const lab = Math.min(150, Math.max(60, 5.2 * longest + 8));
-  const cell = 20;
+  const lab = big ? Math.max(90, 6.4 * longest + 10) : Math.min(150, Math.max(60, 5.2 * longest + 8));
+  const cell = big ? 30 : 20;
   const W = lab + N * cell + 2, H = lab + N * cell + 2;
   const col = (v) => {
     const u = Math.min(1, Math.abs(v));
     return v >= 0 ? "rgba(227,73,72," + (0.07 + 0.83 * u).toFixed(2) + ")"
                   : "rgba(42,120,214," + (0.07 + 0.83 * u).toFixed(2) + ")";
   };
-  let g = '<svg class="chgrid" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="변수 간 상관">';
+  const fs = big ? 11 : 9;
+  let g = '<svg class="chgrid" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="변수 간 상관"' +
+    (big ? ' width="' + W + '" height="' + H + '"' : "") + ">";
   names.forEach((nm, i) => {
-    g += '<text x="' + (lab - 4) + '" y="' + (lab + i * cell + cell / 2 + 3) +
-      '" font-size="9" text-anchor="end" fill="var(--text-secondary)">' + esc(nm) + "</text>";
-    g += '<text transform="translate(' + (lab + i * cell + cell / 2 + 3) + "," + (lab - 4) +
-      ') rotate(-90)" font-size="9" text-anchor="start" fill="var(--text-secondary)">' +
+    g += '<text x="' + (lab - 4) + '" y="' + (lab + i * cell + cell / 2 + fs * 0.35) +
+      '" font-size="' + fs + '" text-anchor="end" fill="var(--text-secondary)">' + esc(nm) + "</text>";
+    g += '<text transform="translate(' + (lab + i * cell + cell / 2 + fs * 0.35) + "," + (lab - 4) +
+      ') rotate(-90)" font-size="' + fs + '" text-anchor="start" fill="var(--text-secondary)">' +
       esc(nm) + "</text>";
   });
   for (let i = 0; i < N; i++) {
@@ -1255,6 +1268,12 @@ function renderCorrGrid(host, R) {
       g += '<rect x="' + (lab + j * cell) + '" y="' + (lab + i * cell) + '" width="' + (cell - 1) +
         '" height="' + (cell - 1) + '" fill="' + col(v) + '"><title>' +
         esc(names[i] + " ~ " + names[j]) + ": " + v + "</title></rect>";
+      if (big && i !== j) {
+        g += '<text x="' + (lab + j * cell + cell / 2) + '" y="' + (lab + i * cell + cell / 2 + 3.5) +
+          '" font-size="9" text-anchor="middle" fill="' +
+          (Math.abs(v) > 0.6 ? "#fff" : "var(--text-secondary)") + '">' +
+          (v >= 0 ? "" : "−") + f2(Math.abs(v)).replace("0.", ".") + "</text>";
+      }
     }
   }
   g += "</svg>";
