@@ -885,7 +885,7 @@ function candColumns() {
     get: (c) => (k in c.params ? c.params[k] : null),
     fmt: (v) => String(v),
   }));
-  const f3s = (v) => f3(v).replace(/^0\./, ".");
+  const f3s = f3;
   cols.push({ key: "reward", label: "R", full: "의도 가중 보상", kind: "score",
               get: (c) => c.reward, fmt: f3s });
   st.catalog.metrics.forEach((m) => cols.push({
