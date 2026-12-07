@@ -38,19 +38,25 @@ function shortMetric(m) {
 }
 
 
-/* Plain-language glosses for a non-expert. The metric ones say what the
-   metric looks at; the parameter ones state the usual tendency only ("usually"),
-   since the effect is data-dependent and the UI must not promise more. */
-const MET_PHRASE = {
-  trustworthiness: "how close points relate",
-  continuity: "whether original neighbours survive",
-  knn_accuracy: "whether same labels group",
-  distance_correlation: "the overall near-far layout",
-};
+/* Metrics are named, not paraphrased: a gloss like "how close points relate"
+   does not tell you which metric moved. Full names come from the server
+   (tokens.metric_labels); these are the short forms for tight spots.
+   PARAM_HINT states the usual tendency only ("usually"), since the effect is
+   data-dependent and the UI must not promise more. */
 const MET_SHORT = {
-  trustworthiness: "Trust", continuity: "Continuity",
-  knn_accuracy: "kNN acc.", distance_correlation: "Distance corr.",
+  trustworthiness: "Trustworthiness", continuity: "Continuity",
+  knn_accuracy: "kNN accuracy", distance_correlation: "Distance correlation",
 };
+/* Real abbreviations, for segments too narrow for the full name. Better a
+   short form than a name cut mid-word ("Co…"). */
+const MET_ABBR = {
+  trustworthiness: "Trust", continuity: "Cont.",
+  knn_accuracy: "kNN", distance_correlation: "Dist.",
+};
+/** Full metric name as the server labels it, with a local fallback. */
+function metName(m) {
+  return (st.catalog && st.catalog.tokens.metric_labels[m]) || MET_SHORT[m] || m;
+}
 const PARAM_HINT = {
   n_neighbors: "larger usually takes in a wider neighbourhood",
   min_dist: "larger usually spreads points out",
@@ -478,7 +484,7 @@ function renderWeightSummary() {
   const uniform = ms.every((m) => Math.abs((st.weights[m] || 0) - 1 / ms.length) < 1e-6);
   $("w-summary").textContent = uniform
     ? "· all four equal"
-    : "· " + (MET_SHORT[top] || top) + " " + pct(st.weights[top] || 0);
+    : "· " + metName(top) + " " + pct(st.weights[top] || 0);
 }
 
 function renderSliders() {
@@ -635,7 +641,7 @@ function renderExplain() {
 
   /* Row 1: intent -> weights. One stacked bar shows what was weighted most. */
   const segs = ms.map((m, i) => ({
-    m: m, w: st.weights[m] || 0, label: MET_PHRASE[m],
+    m: m, w: st.weights[m] || 0, label: metName(m),
     color: T.categorical[i % T.categorical.length],
   })).filter((x) => x.w > 0.001).sort((a, b) => b.w - a.w);
   const wbar = '<div class="xbar">' + segs.map((x) =>
@@ -677,6 +683,22 @@ function renderExplain() {
       '<span class="xval"><b>' + f3(cur.reward) + "</b> · " + rank + "/" + st.pool.length +
       (rec && keyOf(rec) === st.showing ? " · recommended" : "") + "</span></div>" +
     trust;
+
+  /* A fixed width fraction cannot know how long a name is ("Distance
+     correlation" needs twice the room of "kNN"). Measure each segment and
+     step the label down until it fits: full name -> abbreviation -> percent
+     only -> nothing. The full name always stays in the tooltip. */
+  el.querySelectorAll(".xbar > i").forEach((seg, k) => {
+    const span = seg.querySelector("span");
+    const x = segs[k];
+    const fits = () => span.scrollWidth <= seg.clientWidth - 2;
+    if (fits()) return;
+    span.textContent = (MET_ABBR[x.m] || x.label) + " " + pct(x.w);
+    if (fits()) return;
+    span.textContent = pct(x.w);
+    if (fits()) return;
+    span.textContent = "";
+  });
 }
 
 /** ① Step sliders for the shown method's parameters. Only grid values are
@@ -828,7 +850,7 @@ function interpFacts() {
   return {
     dataset: { name: st.dataset && st.dataset.name, n: st.dataset && st.dataset.n, d: st.dataset && st.dataset.d },
     intent: uniform ? null : (st.intentText || "manually set weights"),
-    top_metric: uniform ? null : { metric: top, phrase: MET_PHRASE[top], weight: st.weights[top] || 0 },
+    top_metric: uniform ? null : { metric: top, phrase: metName(top), weight: st.weights[top] || 0 },
     config: {
       method: cur.method, params: cur.params, params_text: PT(cur.params), reward: cur.reward,
       rank: ranked.findIndex((c) => keyOf(c) === st.showing) + 1, n_candidates: st.pool.length,
