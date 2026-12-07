@@ -109,8 +109,8 @@
       </div>
 
       <div class="empty" id="empty">
-        <p>데이터를 고르면 PCA 한 장을 먼저 보여줍니다.<br>
-          OpenML·CSV는 <b>보기</b>를 눌러 주세요.</p>
+        <p><b>보기</b>를 누르면 여러 차원 축소 설정을 비교합니다.<br>
+          오른쪽에는 그 전에도 데이터 자체의 분포와 관계가 보입니다.</p>
       </div>
 
       <div class="figbox" id="figbox" hidden>
@@ -143,14 +143,11 @@
         <button class="link ph-act" id="corr-open" hidden>상관 히트맵</button></h3>
       <div id="dcorr"></div>
 
-      <h3 class="sh">한 줄 정리
-        <button class="link ph-act" id="interp-run" disabled>만들기</button></h3>
-      <div id="interp"><p class="hint">분석 후 지금 보는 그림을 문장으로 정리합니다</p></div>
     </section>
   </aside>
 
   <aside class="col candcol" id="panelCand">
-    <section class="panel" id="strip" hidden>
+    <section class="panel" id="strip">
       <h2 class="ph">후보 설정
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
@@ -164,6 +161,10 @@
 
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
+
+      <h3 class="sh">한 줄 정리
+        <button class="link ph-act" id="interp-run" disabled>만들기</button></h3>
+      <div id="interp"><p class="hint">보기를 누른 뒤, 지금 보는 그림을 문장으로 정리합니다</p></div>
     </section>
   </aside>
 

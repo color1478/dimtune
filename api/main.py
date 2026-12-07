@@ -52,6 +52,8 @@ from dimtune.viz import (
     build_report,
     evaluate_config,
     explain_config,
+    feature_profile,
+    feature_relations,
     find_clusters,
     label_palette,
     render_tokens,
@@ -262,6 +264,42 @@ async def open_session(
         "label_slots": slots,
         "label_other": other,
     }
+
+
+class ProfileRequest(BaseModel):
+    session_id: str
+
+
+@app.post("/api/profile")
+def profile(req: ProfileRequest) -> dict:
+    """Variable distributions and correlations for the raw data.
+
+    No projection involved: this is what the dataset looks like before any
+    dimensionality reduction, so the studio can show it the moment a dataset
+    is picked. Rows are grouped by the true labels when there are any — the
+    cluster-grouped version comes from /api/explain once a config is shown.
+    """
+    sess = _session(req.session_id)
+    ds = sess["dataset"]
+    groups = (ds.y if ds.y is not None else np.zeros(ds.n, dtype=int))
+    codes = pd.Categorical(groups).codes.astype(int)
+    names = ds.meta.get("feature_names")
+    return {
+        "grouped_by": "label" if ds.y is not None else "none",
+        "group_labels": [_plain_label(v) for v in pd.Categorical(groups).categories],
+        "features": feature_profile(ds.X, codes, names),
+        "relations": feature_relations(ds.X, codes, names),
+    }
+
+
+def _plain_label(v):
+    import numpy as _np
+
+    if isinstance(v, (_np.integer,)):
+        return int(v)
+    if isinstance(v, (_np.floating,)):
+        return float(v)
+    return str(v)
 
 
 class CandidateRequest(BaseModel):

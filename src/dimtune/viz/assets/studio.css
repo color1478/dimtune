@@ -245,7 +245,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 /* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
 .candcol { display: flex; flex-direction: column; overflow: hidden; }
 .candcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.ctwrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ctwrap { flex: 0 1 auto; min-height: 0; overflow: auto; }
 .ctable {
   width: 100%; border-collapse: collapse; font-size: 12px;
   font-variant-numeric: tabular-nums; table-layout: fixed;
@@ -460,7 +460,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
    스크롤로 미루는 것보다 줄여서 한 화면에 두는 쪽이 낫다. */
 @media (max-height: 780px) {
   #panelB .plot canvas.scatter { min-height: 200px; }
-  .pprow:nth-of-type(n+8) { display: none; }        /* 치우침 상위 6개만 */
+  .pprow:nth-of-type(n+8) { display: none; }        /* 낮은 창: 상위 6개만 */
   .crtable tr:nth-child(n+4) { display: none; }     /* 상관 3쌍 */
   #dhist svg { height: 62px; }
   .explain { min-height: 70px; }
@@ -500,7 +500,9 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 /* 네 칸이 한 화면에 들어가야 한다 — 남는 높이는 군집 성격이 먹고,
    길어질 수 있는 해석만 자기 안에서 스크롤한다. */
-#dprofile, #dhist, #dcorr { flex: 0 0 auto; }
+#dprofile { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#dprofile.waiting { flex: 0 0 auto; }
+#dhist, #dcorr { flex: 0 0 auto; }
 /* 비어 있을 때도 "담는 자리"로 읽히게 점선 트레이로 둔다. */
 #d1 {
   flex: 1 1 auto; min-height: 148px; overflow: auto;
@@ -659,7 +661,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .pp-v.dn { color: #27568f; }
 
 /* ---- 변수 분포 ------------------------------------------------------- */
-#dhist svg { display: block; width: 100%; height: 96px; }
+#dhist svg { display: block; width: 100%; height: 112px; }
 .hlegend {
   display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px;
   font-size: 11.5px; color: var(--text-primary); font-variant-numeric: tabular-nums;
@@ -686,6 +688,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 
 /* ---- 결과 해석 ------------------------------------------------------- */
 #interp { flex: 1 1 auto; min-height: 44px; margin: 0; overflow-y: auto; }
+.candcol .sh { flex: 0 0 auto; }
 #interp > .hint { margin: 2px 0 4px; }
 .interp-lines { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.55; color: var(--text-primary, #222); }
 .interp-lines li + li { margin-top: 3px; }

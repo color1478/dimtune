@@ -79,7 +79,7 @@ const st = {
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
   policyOn: false,
-  preview: false,      // 아직 비교 전, PCA 한 장만 띄운 상태인가
+  profile: null,       // 실행 전에 보여주는 원본 데이터 성질
   busy: false,
 };
 
@@ -146,7 +146,9 @@ async function boot() {
   st.catalog.openml.forEach((d) => g2.appendChild(new Option(d.name + "  ·  " + d.domain + "  ·  " + d.shape, d.name)));
   sel.append(g1, g2);
   sel.value = "wine";
-  sel.addEventListener("change", () => { st.sessionId = null; updateHints(); preview(); });
+  sel.addEventListener("change", () => {
+    st.sessionId = null; st.profile = null; updateHints(); loadProfile();
+  });
   $("csv").addEventListener("change", () => { st.sessionId = null; });
   $("label-col").addEventListener("change", () => { st.sessionId = null; });
 
@@ -170,12 +172,12 @@ async function boot() {
 
   document.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
     st.source = b.dataset.src;
-    st.preview = false;
     document.querySelectorAll("[data-src]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
     $("src-builtin").hidden = st.source !== "builtin";
     $("src-upload").hidden = st.source !== "upload";
     st.sessionId = null;
-    if (st.source === "builtin") preview();
+    st.profile = null;
+    if (st.source === "builtin") loadProfile(); else renderD();
   }));
 
   $("run").addEventListener("click", run);
@@ -237,7 +239,7 @@ async function boot() {
   $("overlay-body").addEventListener("dimtune:select", (e) => showOverlay(e.detail));
 
   updateHints();
-  preview();
+  loadProfile();
 }
 
 /** 입력창 내용과 일치하는 예시 칩을 눌린 상태로 둔다. */
@@ -269,28 +271,24 @@ function updateHints() {
   $("run-count").textContent = n ? " · " + n + "개" : "";
 }
 
-/* 첫 화면이 비어 있으면 무엇을 하는 도구인지 알 수 없다. PCA는 파라미터가
-   없고 즉시 끝나므로, 내장 데이터셋을 고른 순간 한 장을 바로 그려 둔다.
-   OpenML은 첫 사용 시 내려받아야 해서 제외하고, 업로드 CSV는 파일이 있어야
-   한다. 실패해도 조용히 지나간다 — 어디까지나 미리보기다. */
-async function preview() {
+/* 돌리기 전에는 결과를 만들지 않는다. 대신 투영과 무관한 데이터 자체 —
+   변수 분포와 변수 간 관계 — 를 먼저 띄운다. 이건 차원 축소를 거치지 않은
+   원본의 성질이라, 어떤 설정을 고르든 달라지지 않는다. 군집 성격만은 그림
+   위 덩어리에서 나오므로 실행 후에 채워진다. */
+async function loadProfile() {
   if (st.busy || st.source !== "builtin") return;
   if (!st.catalog.builtin.includes($("ds-select").value)) return;
-  busy(true, "불러오는 중…");
+  busy(true, "데이터 읽는 중…");
   try {
     await ensureSession();
-    st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
-    st.details = {}; st.detail = null; st.showing = null;
-    st.intentWeights = uniformWeights();
-    st.weights = Object.assign({}, st.intentWeights);
-    renderSliders();
-    const c = await ensureCandidate("pca", (st.catalog.defaults || {}).pca || {});
-    st.preview = true;
-    await showConfig(c, true);
-    renderAll();
+    st.profile = await api("/api/profile", { session_id: st.sessionId });
+    $("topmeta").innerHTML = DimTuneViz.summary({
+      dataset: st.dataset, intent: { text: $("intent").value.trim() },
+    });
+    renderD();
     setMsg("");
   } catch (e) {
-    st.preview = false;
+    st.profile = null;
     setMsg("");
   } finally {
     busy(false);
@@ -353,7 +351,6 @@ async function run() {
 
     st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
     st.details = {}; st.detail = null; st.showing = null;
-    st.preview = false;
     DimTuneViz.clearSelection();
     st.interp = null;
     for (let i = 0; i < configs.length; i++) {
@@ -573,7 +570,6 @@ function renderCenter() {
   $("empty").hidden = has;
   $("figtools").hidden = !has;
   $("figbox").hidden = !has;
-  $("strip").hidden = !has;
   if (!has) return;
 
   const D = payloadD();
@@ -633,17 +629,6 @@ function renderExplain() {
     '<i style="width:' + (100 * x.w).toFixed(1) + "%;background:" + x.color + '" title="' +
     esc(x.label) + " " + pct(x.w) + '"><span>' + esc(x.label) + " " + pct(x.w) +
     "</span></i>").join("") + "</div>";
-  /* 후보가 하나뿐인 미리보기에서는 축이 의미가 없다 — 안내로 대신한다. */
-  if (st.pool.length < 2) {
-    el.innerHTML =
-      '<div class="xrow"><span class="xlab">기준</span>' + wbar + "</div>" +
-      '<div class="xrow"><span class="xlab">점수</span>' +
-        '<span class="xval"><b>' + f3(cur.reward) + "</b></span>" +
-        '<span class="xhint">PCA 미리보기 — <b>보기</b>를 누르면 여러 설정을 비교합니다</span>' +
-      "</div>";
-    return;
-  }
-
   /* --- 2줄: 후보 사이에서의 위치. 점수 축 위에 모든 후보를 눈금으로 깔고 현재를 강조. */
   const rs = st.pool.map((c) => c.reward);
   let lo = Math.min(...rs), hi = Math.max(...rs);
@@ -897,7 +882,11 @@ function candColumns() {
 
 function renderStrip() {
   const host = $("thumbs");
-  if (!st.pool.length) { host.innerHTML = ""; renderCmpButton(); return; }
+  if (!st.pool.length) {
+    host.innerHTML = '<p class="hint"><b>보기</b>를 누르면 설정별 점수가 여기에 표로 쌓입니다</p>';
+    renderCmpButton();
+    return;
+  }
 
   const cols = candColumns();
   const sortKey = st.candSort || CAND_SORT_DEFAULT;
@@ -1003,8 +992,9 @@ function renderTraj() {
 
 /** 담은 설정 개수 — 비교 오버레이로 들어가는 입구. */
 function renderCmpButton() {
+  $("w-details").hidden = !st.pool.length;
   const b = $("cmp-open");
-  b.hidden = !st.pool.length || st.preview;
+  b.hidden = !st.pool.length;
   b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";
 }
 
@@ -1043,6 +1033,7 @@ function toggleSelect(key) {
 
 /* ===================================================== 데이터 패널 (우측) */
 function renderD() {
+  renderStrip();
   renderProfile();
   renderHist();
   renderCorr();
@@ -1056,8 +1047,11 @@ function selConfigs() {
 function renderProfile() {
   const host = $("dprofile");
   const cl = st.detail && st.detail.clusters;
+  /* 비어 있는 칸이 남는 높이를 먹으면 아래 내용이 바닥으로 밀린다. */
+  host.classList.toggle("waiting", !cl || !cl.length);
   if (!cl || !cl.length) {
-    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    host.innerHTML = '<p class="hint">그림 위 덩어리에서 나오는 값이라 ' +
+      '<b>보기</b>를 눌러야 채워집니다</p>';
     return;
   }
   const T = st.catalog.tokens;
@@ -1069,7 +1063,7 @@ function renderProfile() {
   const rows = cl.flatMap((c) =>
     c.top_features.map((f) => ({ id: c.id, name: f.name, effect: f.effect })));
   rows.sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
-  const top = rows.slice(0, 9);
+  const top = rows.slice(0, 12);
   const maxEff = Math.max(0.5, ...top.map((r) => Math.abs(r.effect)));
 
   const legend = '<div class="cplegend">' + cl.map((c) =>
@@ -1100,11 +1094,28 @@ function renderProfile() {
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
+/** 실행했으면 그림의 덩어리 기준, 아니면 원본(라벨 기준) 프로파일. */
+function profileSource() {
+  return st.detail || st.profile || null;
+}
+
+/** 분포·관계를 나눈 기준의 색과 이름. */
+function groupColors() {
+  const T = st.catalog.tokens;
+  return (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
+}
+function groupName(i) {
+  if (st.detail) return "C" + i;
+  const labs = (st.profile && st.profile.group_labels) || [];
+  return labs[i] != null ? String(labs[i]) : "G" + i;
+}
+
 function renderHist() {
   const host = $("dhist"), pick = $("feat-pick");
-  const F = st.detail && st.detail.features;
+  const src = profileSource();
+  const F = src && src.features;
   if (!F || !F.features.length) {
-    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
     pick.innerHTML = "";
     return;
   }
@@ -1120,8 +1131,7 @@ function renderHist() {
   st.featName = pick.value;
   const f = F.features.find((x) => x.name === st.featName) || F.features[0];
 
-  const T = st.catalog.tokens;
-  const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
+  const color = groupColors();
   const W = 300, H = 92, padL = 4, padR = 4, padT = 6, padB = 16;
   const pw = W - padL - padR, ph = H - padT - padB;
   const nb = f.hist[0].length;
@@ -1155,18 +1165,19 @@ function renderHist() {
   svg += "</svg>";
 
   const means = f.cluster_means.map((mv, ci) =>
-    '<span><i class="dot" style="background:' + color(F.clusters[ci]) + '"></i>C' +
-    F.clusters[ci] + " " + f2(mv) + "</span>").join("");
+    '<span><i class="dot" style="background:' + color(F.clusters[ci]) + '"></i>' +
+    esc(groupName(F.clusters[ci])) + " " + f2(mv) + "</span>").join("");
   host.innerHTML = svg + '<div class="hlegend">' + means + "</div>";
 }
 
 /* ---- 변수 간 관계: 가장 센 쌍 + 히트맵 --------------------------------- */
 function renderCorr() {
   const host = $("dcorr");
-  const R = st.detail && st.detail.relations;
+  const src = profileSource();
+  const R = src && src.relations;
   $("corr-open").hidden = !(R && R.m.length);
   if (!R || !R.pairs.length) {
-    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    host.innerHTML = '<p class="hint">데이터를 고르면 나옵니다</p>';
     return;
   }
   host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
@@ -1219,7 +1230,8 @@ function renderCompareBody() {
 
 /** 상관 히트맵 — 자리를 많이 먹으므로 오버레이로 띄운다. */
 function showCorrOverlay() {
-  const R = st.detail && st.detail.relations;
+  const src = profileSource();
+  const R = src && src.relations;
   if (!R || !R.m.length) return;
   const n = R.names.length;
   const longest = Math.max(...R.names.map((x) => x.length));
