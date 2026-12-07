@@ -664,7 +664,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 
 .ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ptable col.p-n { width: auto; }
-.ptable col.p-b { width: 136px; }
+.ptable col.p-b { width: 124px; }
 .ptable col.p-v { width: 44px; }
 .ptable thead th {
   font-size: 10.5px; font-weight: 650; color: var(--text-muted);
@@ -674,16 +674,19 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .ptable thead th:last-child { text-align: right; }
 .ptable thead .pth-ax { display: flex; justify-content: space-between; padding: 0 2px; }
 .ptable tbody td {
-  padding: 3px 0; border: 0; vertical-align: middle; white-space: nowrap;
+  padding: 4px 0; border: 0; vertical-align: middle;
 }
 .ptable tbody tr:hover td { background: #fafaf8; }
 
 .pp-n {
-  display: flex; align-items: center; min-width: 0;
-  font-size: 12px; color: var(--text-primary);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: flex-start; min-width: 0;
+  font-size: 12px; line-height: 1.3; color: var(--text-primary);
+  white-space: normal; overflow-wrap: anywhere;
 }
-.pp-c { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+.pp-c {
+  flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%;
+  margin: 4px 6px 0 0;
+}
 .pp-bar { display: block; position: relative; height: 12px; margin: 0 6px; }
 .pp-bar u {
   position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px;
