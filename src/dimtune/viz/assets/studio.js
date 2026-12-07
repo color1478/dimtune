@@ -584,7 +584,7 @@ function renderCenter() {
   renderSelbar();
   if (st.ccardKey !== st.showing) $("ccard").hidden = true;
   renderInterp();
-  renderRecbar();
+  renderRecSide();
   renderStrip();
   renderTraj();
   renderCmpButton();
@@ -829,26 +829,28 @@ function renderInterp() {
     '<details class="interp-prompt"><summary>LLM에 보낼 근거 값</summary><pre>' + esc(r.prompt) + "</pre></details>";
 }
 
-/** Nudge, never auto-jump: if the recommendation moved away from what the
- *  user is looking at, say so and let them decide. */
-function renderRecbar() {
-  const bar = $("recbar");
+/** 추천 설정을 지금 보는 그림 옆에 나란히. 갈아끼우면 둘을 번갈아 봐야
+ *  하므로, 같은 화면에 작게 한 장 더 그려 바로 견주게 한다. */
+function renderRecSide() {
+  const side = $("recside");
   const p = st.pred && findCand(st.pred);
   const b = bestCand();
-  let target = null, label = "";
-  if (p && st.showing !== st.pred) {
-    target = p;
-    label = '<b style="color:' + PRED_COLOR + '">RL 예측</b> ' + esc(p.method.toUpperCase()) +
-      " · R " + f3(p.reward);
-  } else if (!p && b && st.showing !== keyOf(b)) {
-    target = b;
-    label = "<b>점수 최대</b> " + esc(b.method.toUpperCase()) + " · R " + f3(b.reward);
-  }
-  if (!target) { bar.hidden = true; return; }
-  bar.hidden = false;
-  bar.innerHTML = '<span title="' + esc(target.method.toUpperCase() + " " + PT(target.params)) +
-    '">' + label + "</span>" + '<button type="button" id="jump">보기</button>';
-  $("jump").onclick = () => showConfig(target);
+  const target = (p && st.showing !== st.pred) ? p
+               : (!p && b && st.showing !== keyOf(b)) ? b : null;
+  if (!target || !target.thumb) { side.hidden = true; return; }
+
+  side.hidden = false;
+  $("rs-head").textContent = target === p ? "RL 예측" : "점수 최대";
+  $("rs-method").textContent = target.method.toUpperCase();
+  $("rs-params").textContent = PT(target.params);
+  $("rs-reward").innerHTML = "<small>R</small>" + f3(target.reward);
+  const cv = $("rs-canvas");
+  const box = cv.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.max(80, Math.round(box.width * dpr));
+  cv.height = Math.max(80, Math.round(box.height * dpr));
+  drawThumb(cv, target.thumb, thumbPalette(target), 2.2 * dpr);
+  $("rs-jump").onclick = () => showConfig(target);
 }
 
 /* 후보 설정 표 — 설정값과 점수를 한 화면에. 셀 배경이 곧 막대다. */
@@ -1000,7 +1002,7 @@ function renderCmpButton() {
 
 
 /** 고정 크기 캔버스에 그리는 작은 산점도. */
-function drawThumb(cv, thumb, colors) {
+function drawThumb(cv, thumb, colors, radius) {
   const g = cv.getContext("2d");
   const W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
@@ -1018,7 +1020,7 @@ function drawThumb(cv, thumb, colors) {
   for (let i = 0; i < xs.length; i++) {
     g.fillStyle = colors[i];
     g.beginPath();
-    g.arc(ox + s * (xs[i] - x0), H - oy - s * (ys[i] - y0), 1.6, 0, 6.2832);
+    g.arc(ox + s * (xs[i] - x0), H - oy - s * (ys[i] - y0), radius || 1.6, 0, 6.2832);
     g.fill();
   }
   g.globalAlpha = 1;

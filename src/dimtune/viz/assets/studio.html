@@ -114,12 +114,24 @@
       </div>
 
       <div class="figbox" id="figbox" hidden>
-        <div class="plotwrap">
-          <div id="plot-main" class="plot"></div>
-          <div id="plot-core" class="plot" hidden></div>
-          <div class="ccard-pop" id="ccard" hidden></div>
-          <div class="selbar" id="selbar" hidden></div>
+        <div class="figrow">
+          <div class="plotwrap">
+            <div id="plot-main" class="plot"></div>
+            <div id="plot-core" class="plot" hidden></div>
+            <div class="ccard-pop" id="ccard" hidden></div>
+            <div class="selbar" id="selbar" hidden></div>
+          </div>
+
+          <aside class="recside" id="recside" hidden>
+            <div class="rs-head" id="rs-head">추천</div>
+            <div class="rs-fig"><canvas id="rs-canvas"></canvas></div>
+            <div class="rs-m" id="rs-method"></div>
+            <div class="rs-p" id="rs-params"></div>
+            <div class="rs-r" id="rs-reward"></div>
+            <button type="button" id="rs-jump">이 설정 보기</button>
+          </aside>
         </div>
+
         <p class="figcap" id="fig-cap"></p>
         <p class="explain" id="explain"></p>
         <div class="parambar" id="parambar" hidden></div>
@@ -151,8 +163,6 @@
       <h2 class="ph">후보 설정
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
-      <div class="recbar" id="recbar" hidden></div>
-
       <details class="wbox" id="w-details">
         <summary>점수 기준 <span id="w-summary"></span></summary>
         <div id="sliders"></div>
