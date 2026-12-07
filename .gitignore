@@ -12,6 +12,7 @@ transfer_*.json
 report_*.html
 *.npz
 *.log
+DimTune.pptx
 
 .DS_Store
 .idea/
