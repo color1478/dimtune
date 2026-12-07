@@ -60,6 +60,7 @@ section > .lede { color: var(--text-secondary); font-size: 14px; margin: 0 0 20p
 .panel-title { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
 .panel-note { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; }
 .axis-note { font-size: 11.5px; color: var(--text-muted); text-align: right; margin-top: 4px; }
+.axis-note:empty, .panel-note:empty { display: none; }
 svg { display: block; overflow: visible; }
 svg text { font-family: var(--font); }
 
@@ -89,6 +90,19 @@ th:first-child, td:first-child { text-align: left; }
 thead th { color: var(--text-muted); font-weight: 550; font-size: 12px; border-bottom-color: var(--axis); }
 tbody tr.best td { background: #f5f9ff; font-weight: 600; }
 td .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: baseline; }
+
+/* 셀 안의 막대 — 숫자 아래 가는 띠. 눈금은 열 머리글에 적는다. */
+td.numcell { padding-top: 5px; padding-bottom: 5px; }
+td.numcell .nv { display: block; line-height: 1.25; }
+td.numcell .nb {
+  display: block; height: 4px; margin-top: 3px; min-width: 42px;
+  border-radius: 2px; background: var(--gridline); overflow: hidden;
+}
+td.numcell .nb > i { display: block; height: 100%; }
+thead th .colrange {
+  display: block; font-size: 10px; font-weight: 400; color: var(--text-muted);
+  margin-top: 1px; font-variant-numeric: tabular-nums;
+}
 [hidden] { display: none !important; }
 
 /* ---- scatter ---- */

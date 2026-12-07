@@ -1,25 +1,14 @@
-"""Self-contained HTML report: model comparison + data analysis + cluster explanation.
+"""Self-contained HTML report: model comparison, data analysis, cluster explanation.
 
-One file, no CDN, no build step - open it with a browser or mail it to someone.
-White surface throughout.
+One file, no CDN, no build step. The panels are rendered by `assets/viz.js`
+against `assets/viz.css`; both are inlined here so the output stays a single
+file, and the studio page loads the same two assets over HTTP so the report and
+the app cannot drift apart.
 
-The panels themselves are rendered by `assets/viz.js` against `assets/viz.css`;
-this module inlines both so the output stays a single file. The studio page
-(`api/main.py` serves it at `/`) loads the *same* two assets over HTTP, so the
-static report and the interactive app can never drift apart.
-
-Chart decisions worth knowing about:
-
-* **Model comparison uses a dot plot, not bars.** The quality metrics live in a
-  narrow band near 1.0; zero-baseline bars would render every method as the
-  same full-width block. Dots carry no length-from-zero semantics, so a
-  truncated axis is honest - and each panel prints its own axis bounds.
-* **Colour follows the entity.** A method keeps its slot in the dot plot, the
-  thumbnails, the table swatches and the recommendation badge.
-* **Signed feature effects use the diverging pair** (blue below the mean, red
-  above, neutral grey at zero) - the only place polarity is encoded.
-* **Every chart has a table twin.** That is also the relief for the three
-  palette slots that sit below 3:1 on white.
+Chart conventions: dot plots rather than bars (the metrics sit in a narrow band
+near 1.0, so a truncated axis is the honest choice and each panel prints its own
+bounds), colour follows the entity, signed feature effects use the diverging
+pair, and every chart has a table twin.
 """
 from __future__ import annotations
 
@@ -48,14 +37,10 @@ METRIC_LABELS = {
 }
 
 METRIC_HELP = {
-    "trustworthiness": "그림에서 가까운 점들이 원본에서도 실제로 가까운가. 낮으면 "
-                       "없던 군집이 만들어진 것(거짓 이웃)입니다.",
-    "continuity": "원본에서 가까운 점들이 그림에서도 가까운가. 낮으면 원래 하나였던 "
-                  "덩어리가 찢어진 것(누락된 이웃)입니다.",
-    "knn_accuracy": "그림 위 좌표만으로 레이블을 얼마나 맞힐 수 있는가. 군집이 "
-                    "클래스별로 분리되어 보이는 정도입니다.",
-    "distance_correlation": "점 쌍 거리의 순위가 원본과 얼마나 일치하는가. 전역 구조 "
-                            "(덩어리 사이의 상대적 거리)의 보존 정도입니다.",
+    "trustworthiness": "그림에서 가까운 점이 원본에서도 가까운가. 낮으면 없던 군집이 생긴 것.",
+    "continuity": "원본에서 가까운 점이 그림에서도 가까운가. 낮으면 덩어리가 찢어진 것.",
+    "knn_accuracy": "좌표만으로 레이블을 맞힐 수 있는 정도.",
+    "distance_correlation": "점 쌍 거리 순위의 일치도. 전역 구조 보존.",
 }
 
 
@@ -141,7 +126,7 @@ __VIZ_CSS__
   </header>
   <div class="viz-root" id="panels"></div>
   <footer class="page">
-    DimTune · 팀 DimforAll — 이 리포트는 단일 HTML 파일이며 외부 리소스를 요청하지 않습니다.
+    DimTune · 팀 DimforAll
   </footer>
 </div>
 

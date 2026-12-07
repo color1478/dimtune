@@ -1,12 +1,10 @@
-/* DimTune 스튜디오 — the app shell, PromptAid-style four-zone layout:
-     A 모델 입력 (left top)   B 설정 브라우저 (center, large)
-     C 설정 평가 (left btm)   D 로컬 탐색 (right: D1 상세 · D2 매트릭스 · D3 분포)
-   Panel internals for the detail overlay are styled by viz.css. */
+/* DimTune 스튜디오 — 앱 셸(상단 바 + 좌/중앙/우 3열).
+   오버레이 안쪽 패널은 viz.css가 담당한다. */
 
 html, body { height: 100%; overflow: hidden; }
 
 .app {
-  --rail: #f1efea;          /* 양쪽 레일 = 기기 섀시 */
+  --rail: #f1efea;
   --rail-line: #dcdad3;
   font-variant-numeric: tabular-nums;
   display: grid;
@@ -27,9 +25,14 @@ html, body { height: 100%; overflow: hidden; }
   background: var(--surface-1);
 }
 .brand { font-size: 17px; font-weight: 680; letter-spacing: -0.01em; }
+.topmeta {
+  margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--gridline);
+  font-size: 12px; color: var(--text-secondary); line-height: 1.3;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.topmeta:empty { display: none; }
 
-/* 진행률·메시지는 실행 버튼 바로 아래. 상단바에서 뺐다고 없앨 수는 없다 —
-   오류도 이 자리로 나온다. 비어 있을 때는 높이를 차지하지 않는다. */
+/* 진행률·메시지(오류 포함)는 실행 버튼 바로 아래. 비면 높이를 안 쓴다. */
 .runstatus:not(:empty) { margin-top: 6px; }
 .progress { display: flex; align-items: center; gap: 8px; }
 .progress .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--gridline); overflow: hidden; }
@@ -47,22 +50,27 @@ html, body { height: 100%; overflow: hidden; }
 .panel { padding: 10px 16px 12px; }
 .leftcol .panel + .panel { border-top: 1px solid var(--axis); }
 .centercol .panel { padding: 12px 20px 14px; display: flex; flex-direction: column; min-height: 0; }
-.centercol .panel > .ph { flex: 0 0 auto; }
+.centercol .panel > .ph,
+.centercol .panel > .figtools { flex: 0 0 auto; }
 
 .ph {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font-size: 14.5px; font-weight: 680; letter-spacing: -0.01em; margin: 0 0 10px;
 }
-.ptag {
-  display: inline-grid; place-items: center;
-  width: 20px; height: 20px; border-radius: 50%;
-  border: 1.5px solid var(--text-primary);
-  font-size: 11px; font-weight: 700;
-}
-.ptag.sm { width: 22px; height: 16px; border-radius: 8px; font-size: 9.5px; }
 .ph-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-left: 6px; cursor: pointer; }
 .ph-opt input { accent-color: var(--series-1); }
 .ph-act { margin-left: auto; }
+
+/* 그림 도구줄 — 보기 전환·색 기준·주변부 기준. 제목줄이 아니라 그림 바로 위에. */
+.figtools {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: -4px 0 8px;
+}
+.figtools[hidden] { display: none; }
+.figtools .controls { margin: 0; }
+.figtools .tlbl { font-size: 11.5px; color: var(--text-muted); }
+.figtools .tsep { width: 1px; height: 16px; background: var(--gridline); }
+.figtools .ph-opt { margin-left: auto; }
 .pnote { font-size: 11.5px; line-height: 1.5; color: var(--text-muted); margin: 0 0 10px; }
 .pnote b { color: var(--text-secondary); }
 
@@ -74,10 +82,28 @@ html, body { height: 100%; overflow: hidden; }
 .sh:first-of-type { border-top: 0; padding-top: 0; }
 .sh-sel { margin-left: auto; width: auto !important; font-size: 12px !important; padding: 3px 6px !important; }
 
-/* ---- A 모델 입력 ---- */
+/* ---- 모델 입력 ---- */
 .step { padding: 6px 0; border-top: 1px solid var(--gridline); }
 .step:first-of-type { border-top: 0; padding-top: 0; }
-.step .lbl { font-size: 12px; font-weight: 650; color: var(--text-primary); margin-bottom: 6px; }
+.step .lbl {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; font-weight: 650; color: var(--text-primary); margin-bottom: 6px;
+}
+
+/* 단계 번호 — 순서가 있다는 것만 알려주면 된다. */
+.sno {
+  flex: 0 0 auto; display: inline-grid; place-items: center;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-primary); color: #fff;
+  font-size: 9.5px; font-weight: 700; font-style: normal;
+}
+.ph .sno, summary .sno { margin-right: 1px; }
+
+/* 아직 쓸 수 없는 단계는 눌러두되 무엇이 필요한지는 읽히게 둔다. */
+.panel.locked { opacity: .5; }
+.panel.locked .sno { background: var(--text-muted); }
+.panel.locked #c-axes, .panel.locked #expert { pointer-events: none; }
+.panel.locked #expert summary { cursor: default; }
 .step > .controls { margin-bottom: 6px; }
 
 input[type="text"], select, input[type="file"] {
@@ -101,13 +127,16 @@ label.inline b { color: var(--text-primary); }
 
 .hint { font-size: 11.5px; line-height: 1.5; color: var(--text-muted); margin: 8px 0 0; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .chips button {
   font: inherit; font-size: 11px; cursor: pointer;
   padding: 3px 7px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface-1); color: var(--text-secondary);
 }
 .chips button:hover { border-color: var(--axis); color: var(--text-primary); }
+.chips button[aria-pressed="true"] {
+  border-color: var(--text-primary); background: var(--text-primary); color: #fff;
+}
 
 .checks { display: flex; flex-wrap: wrap; gap: 5px; }
 .checks label {
@@ -129,7 +158,7 @@ details summary {
 
 button.primary {
   font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; width: 100%;
-  margin-top: 10px; padding: 8px 20px; border-radius: 8px;
+  margin-top: 14px; padding: 9px 20px; border-radius: 8px;
   border: 1px solid var(--text-primary); background: var(--text-primary); color: #fff;
 }
 button.primary:disabled { opacity: .45; cursor: progress; }
@@ -146,7 +175,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .wrow input[type="range"] { width: 100%; accent-color: var(--series-1); }
 #sliders { margin-top: 8px; }
 
-/* ---- C 설정 평가: brushable histograms ---- */
+/* ---- 설정 평가: 브러시 가능한 히스토그램 ---- */
 #c-axes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 #c-axes > .hint { grid-column: 1 / -1; }
 .caxis { margin-bottom: 4px; }
@@ -164,7 +193,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   pointer-events: none;
 }
 
-/* ---- B 차원 축소 결과 + 후보 스트립 ---- */
+/* ---- 차원 축소 결과 + 후보 스트립 ---- */
 .figbox {
   border: 1px solid var(--axis); border-radius: 10px;
   background: var(--surface-1); padding: 10px 14px 12px;
@@ -172,9 +201,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 #panelB .plot canvas.scatter { height: min(42vh, 470px); }
 
-/* The studio states what a panel is in its heading; viz.js's prose notes are
-   for the standalone report, which has no surrounding UI to lean on. Keep
-   them there, drop them here — including inside the detail overlay's header. */
+/* 리포트용 설명문은 스튜디오에선 생략한다. */
 #panelB [data-slot=note] { display: none; }
 .figcap {
   font-size: 11.5px; line-height: 1.4; color: var(--text-muted);
@@ -262,43 +289,61 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .empty b { color: var(--text-secondary); }
 
-/* ---- D1 결과 상세 ---- */
-.dcard {
-  display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 10px;
-  border: 1px solid var(--border); border-radius: 9px;
-  padding: 10px; margin-bottom: 10px; background: var(--surface-1);
-  position: relative;
+/* ---- 결과 상세: 셀 안에 막대를 그린 표 ---- */
+.dtable {
+  width: 100%; border-collapse: collapse; table-layout: fixed;
+  font-variant-numeric: tabular-nums;
 }
-.dcard.pred { border-color: #e3494866; box-shadow: inset 3px 0 0 #e34948; }
-.dcard canvas { display: block; width: 108px; height: 86px; background: #fff; border: 2px solid var(--other); border-radius: 6px; }
-.dcard .dc-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-.dcard .mchip {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+.dtable th {
+  font-size: 9.5px; font-weight: 650; color: var(--text-muted);
+  text-align: center; padding: 0 2px 4px; white-space: nowrap;
+  border-bottom: 1px solid var(--axis);
+}
+.dtable th.h-cfg { text-align: left; width: 122px; }
+.dtable td {
+  padding: 5px 2px; vertical-align: top; white-space: normal;
+  border-bottom: 1px solid var(--gridline);
+}
+.dtable tbody tr:last-child td { border-bottom: 0; }
+.dtable tr.pred td:first-child { box-shadow: inset 3px 0 0 #e34948; }
+.dtable tr.pred td:first-child { padding-left: 7px; }
+
+.dtable .c-cfg { width: 122px; }
+.cfg-name { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; line-height: 1.2; }
+.mchip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; font-weight: 700; line-height: 1.6; padding: 0 6px; border-radius: 999px;
   border: 1px solid var(--border); color: var(--text-primary);
 }
-.dcard .mchip .dot { width: 8px; height: 8px; border-radius: 50%; }
-.dcard .dbadge { font-size: 9.5px; font-weight: 700; color: #fff; padding: 1px 7px; border-radius: 999px; }
-.dcard .dbadge.pred { background: #e34948; }
-.dcard .dbadge.best { background: var(--text-primary); }
-.dcard .dparams { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
-.dcard .dr { font-size: 15px; font-weight: 680; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.dcard .dr small { font-size: 10px; font-weight: 500; color: var(--text-muted); margin-right: 4px; }
-.dcard .dmets { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; margin-top: 4px; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.dcard .dmets b { color: var(--text-secondary); font-weight: 600; }
-.dcard .qrow { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10.5px; color: var(--text-muted); }
-.dcard .qbar { flex: 1; height: 4px; border-radius: 2px; background: var(--gridline); overflow: hidden; }
-.dcard .qbar i { display: block; height: 100%; background: #e34948; }
-.dcard .dacts { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
-.dcard .dacts button {
-  font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
-  padding: 3px 9px; border-radius: 6px; border: 1px solid var(--axis);
-  background: var(--surface-1); color: var(--text-primary);
-  white-space: nowrap;
+.mchip .dot { width: 6px; height: 6px; border-radius: 50%; }
+.dbadge { font-size: 9px; font-weight: 700; line-height: 2; color: #fff; padding: 0 6px; border-radius: 999px; }
+.dbadge.pred { background: #e34948; }
+.dbadge.best { background: var(--text-primary); }
+/* 끊지 말고 두 줄까지 접는다 — 잘린 파라미터는 설정을 구별해주지 못한다. */
+.dparams {
+  font-size: 10px; color: var(--text-secondary); margin-top: 3px; line-height: 1.3;
+  overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.dcard .dacts button:hover { border-color: var(--text-primary); }
+.dacts { display: flex; gap: 4px; margin-top: 5px; flex-wrap: nowrap; }
+.dacts button {
+  font: inherit; font-size: 9.5px; font-weight: 600; cursor: pointer; line-height: 1.6;
+  padding: 0 6px; border-radius: 5px; border: 1px solid var(--axis);
+  background: var(--surface-1); color: var(--text-primary); white-space: nowrap;
+}
+.dacts button:hover { border-color: var(--text-primary); }
 
-/* ---- D2 설정 매트릭스 ---- */
+/* 셀 = 숫자 한 줄 + 그 아래 막대 */
+.dtable td.num { text-align: center; }
+.dtable .nv { display: block; font-size: 9.5px; font-weight: 600; color: var(--text-primary); }
+.dtable .nb {
+  display: block; height: 4px; margin-top: 2px; border-radius: 2px;
+  background: var(--gridline); overflow: hidden;
+}
+.dtable .nb > i { display: block; height: 100%; }
+.dtnote { font-size: 9.5px; color: var(--text-muted); margin: 5px 0 0; text-align: right; }
+
+/* ---- 설정 매트릭스 ---- */
 .d2wrap { overflow-x: auto; }
 .d2 { border-collapse: collapse; }
 .d2 th, .d2 td { padding: 2px 4px; text-align: center; }
@@ -315,7 +360,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .d2 td .cline { position: absolute; top: 50%; height: 2px; background: var(--text-primary); z-index: 0; }
 .d2 tr:nth-child(odd) td { background: #fafaf8; }
 
-/* ---- D3 파라미터 분포 ---- */
+/* ---- 파라미터 분포 ---- */
 #d3 svg { display: block; width: 100%; }
 
 /* ---- 자세히 보기 오버레이 ---- */
@@ -362,50 +407,41 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 
 
-/* ====================================================================
-   작업대 레이아웃 — 빈 공간을 남기지 않고, 문서가 아니라 계기판으로 읽히게.
-   레일(A·C / D)은 섀시 색을 깔고 입력 컨트롤만 흰색으로 떠 있게 하며,
-   가운데 열은 작업면(흰색)으로 남긴다. 세 열 모두 아래쪽 빈 공간 없이
-   남는 높이를 각 열의 '주인공'(C 히스토그램 / 산점도 / D1 카드)이 흡수한다.
-   ==================================================================== */
+/* ---- 작업대 레이아웃: 양쪽 레일은 섀시 색, 가운데는 흰 작업면 ---- */
 .topbar    { background: #fff; }
 .leftcol   { background: var(--rail); border-right: 1px solid var(--rail-line); }
 .rightcol  { background: var(--rail); border-left: 1px solid var(--rail-line); }
 .centercol { background: #fff; }
 .leftcol .panel + .panel { border-top: 1px solid var(--rail-line); }
 
-/* 좌열: A는 내용만큼, C가 남는 높이를 전부 가져간다 */
+/* 좌열: 모델 입력은 내용만큼, 설정 평가가 남는 높이를 가져간다 */
 .leftcol { display: flex; flex-direction: column; }
 #panelA { flex: 0 0 auto; }
 #panelC { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+#panelE { flex: 0 0 auto; }
+#panelE #expert { border-top: 0; margin-top: 0; padding-top: 0; }
+#panelE summary { display: flex; align-items: center; gap: 7px; margin-top: 0; }
 #c-axes { flex: 1 1 auto; min-height: 0; grid-auto-rows: 1fr; }
 .caxis  { display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; }
 .cx-plot { flex: 1 1 auto; height: auto; min-height: 20px; }
-/* 히스토그램이 섀시 위에 올라앉은 계기처럼 보이도록 */
 .cx-plot { background: #fff; border: 1px solid var(--gridline); border-radius: 4px; }
 
 /* 가운데: 산점도가 남는 높이를 전부 차지하고, 스트립은 바닥에 고정 */
 .centercol .panel { flex: 1 1 auto; min-height: 0; }
 .figbox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #panelB .plot { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-/* 캔버스는 .scatter-shell 안에 들어 있으므로 껍질까지 늘려줘야 전달된다.
-   flex-basis 0 — 높이를 내용이 아니라 플렉스가 정한다. height:auto로 두면
-   viz.js의 ResizeObserver가 캔버스 크기를 다시 쓰고 그게 레이아웃을 바꿔
-   다시 관찰자를 깨우는 무한 루프가 되어 렌더러가 멈춘다. */
+/* flex-basis 0 필수 — height:auto면 ResizeObserver가 무한 루프에 빠진다. */
 #panelB .plot .scatter-shell { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 #panelB .plot canvas.scatter { flex: 1 1 0; height: 0; min-height: 0; }
 #panelB .plot [data-slot=legend] { flex: 0 0 auto; }
 .figcap { flex: 0 0 auto; }
 
-/* 우열: D1 카드 목록이 남는 높이를 가져가고, D2·D3는 바닥에 붙는다 */
-/* height:100%는 레일의 높이에 대해 풀리면서 패딩과 어긋나 48px가 삐져나왔다.
-   레일 자체를 플렉스로 두고 패널이 남는 높이를 받게 한다. */
+/* 우열: 결과 상세가 남는 높이를 가져가고, 아래 두 섹션은 바닥에 붙는다 */
 .rightcol { display: flex; flex-direction: column; }
 .rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-/* D1은 "담는 자리"다. 카드가 적을 때 남는 높이를 그냥 비워두면 사고처럼
-   보이므로, 영역 자체에 점선 테두리를 줘서 트레이로 읽히게 한다. */
+/* 비어 있을 때도 "담는 자리"로 읽히게 점선 트레이로 둔다. */
 #d1 {
-  flex: 1 1 0; min-height: 56px; overflow-y: auto;
+  flex: 1 1 0; min-height: 56px; overflow: auto;
   border: 1px dashed var(--axis); border-radius: 8px;
   padding: 7px; background: rgba(255,255,255,.5);
 }
@@ -413,41 +449,12 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 #d3 svg { max-height: 76px; }
 #d2, #d3 { flex: 0 0 auto; }
 .rightcol .sh { flex: 0 0 auto; }
-.dcard { background: #fff; }
+.dtable { background: transparent; }
 
-/* 계기판 타이포: 구역 라벨은 작게 눌러두고 수치는 고정폭으로 */
+/* 구역 라벨은 작게, 수치는 고정폭으로 */
 .sh { font-size: 11.5px; letter-spacing: .01em; }
-.scell .slab, .dcard .dmets, #d3 text { font-variant-numeric: tabular-nums; }
+.scell .slab, #d3 text { font-variant-numeric: tabular-nums; }
 
 
-/* viz.css의 `section { margin-top: 48px }`는 리포트의 섹션 간격이다. 스튜디오는
-   같은 파일을 쓰므로 각 열 첫 패널이 48px 밀려 상단에 빈 띠가 생겼다.
-   오버레이(.viz-root) 안의 리포트 섹션은 그대로 두고 앱 셸에서만 해제한다. */
+/* viz.css의 리포트용 섹션 간격은 앱 셸에서만 해제한다(오버레이는 유지). */
 .app section { margin-top: 0; }
-
-
-/* ---- D1 결과 상세: 4장이 스크롤 없이 트레이에 서도록 압축 ---- */
-.dcard {
-  grid-template-columns: 66px minmax(0, 1fr);
-  gap: 8px; padding: 5px 7px; margin-bottom: 5px; border-radius: 7px;
-}
-.dcard .dcthumb { display: flex; flex-direction: column; gap: 3px; }
-.dcard canvas { width: 66px; height: 46px; border-width: 1.5px; border-radius: 4px; }
-.dcard .dc-head { gap: 4px; font-size: 11px; flex-wrap: nowrap; line-height: 1.2; }
-.dcard .mchip { font-size: 10px; padding: 0 6px; gap: 4px; }
-.dcard .mchip .dot { width: 6px; height: 6px; }
-.dcard .dbadge { font-size: 8.5px; padding: 0 5px; }
-/* 보상은 줄을 하나 더 쓰지 않고 머리줄 오른쪽 끝에 붙인다 */
-.dcard .dr { margin: 0 0 0 auto; font-size: 13px; }
-.dcard .dr small { font-size: 9px; margin-right: 2px; }
-/* 한 줄 고정 — 두 줄로 접히면 카드가 12px 커져서 4장이 안 들어간다 */
-.dcard .dparams {
-  font-size: 10px; margin-top: 1px; line-height: 1.3;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.dcard .dmets { margin-top: 2px; font-size: 9px; gap: 0 6px; line-height: 1.25; }
-/* 정책 선호도는 썸네일 아래 빈 칸으로 */
-.dcard .qrow { margin-top: 0; gap: 4px; font-size: 8.5px; }
-.dcard .qbar { height: 3px; }
-.dcard .dacts { margin-top: 4px; gap: 4px; flex-wrap: nowrap; }
-.dcard .dacts button { font-size: 9.5px; padding: 0 6px; border-radius: 5px; line-height: 1.6; }

@@ -1,21 +1,9 @@
-/* DimTune 스튜디오 — four-zone control logic.
+/* DimTune 스튜디오 — 앱 제어 로직.
  *
- *   A 모델 입력   dataset + 자연어 의도(→ 가중치 w) + 비교 범위, [분석 실행]
- *   B 결과        the selected config's embedding, LARGE (cluster colours,
- *                 hover, box-select zoom, 기본/핵심–주변 views), with the
- *                 candidate filmstrip underneath — clicking a thumbnail swaps
- *                 the big picture. The trained CQL policy's prediction is
- *                 framed red; its grid walk is a numbered chip row.
- *   C 설정 평가   per-metric distributions over the candidate pool, brushable
- *                 — a brushed range dims non-matching thumbnails.
- *   D 로컬 탐색   D1 pinned-config cards (+ policy preference), D2 the
- *                 config-keyword matrix, D3 a parameter histogram.
- *
- * Server round trips: /api/session, /intent, /api/candidates, /api/evaluate
- * per config, /api/policy for the RL prediction, /api/explain per shown
- * config (memoized). Weight sliders rescore in the browser with the same
- * formula the server uses (DimTuneViz.reward), then re-ask the policy once,
- * debounced.
+ * 서버 호출: /api/session, /intent, /api/candidates, /api/evaluate(설정별),
+ * /api/policy(RL 예측), /api/explain(표시 중인 설정, memoized).
+ * 가중치 슬라이더는 서버와 같은 식(DimTuneViz.reward)으로 브라우저에서
+ * 재채점하고, 정책만 debounce 후 한 번 다시 묻는다.
  */
 (function () {
 "use strict";
@@ -28,9 +16,7 @@ const f3 = (v) => (v == null ? "—" : (+v).toFixed(3));
 const PT = (p) => DimTuneViz.paramText(p);
 const keyOf = (c) => c.method + "|" + PT(c.params);
 
-// Short label on the chip, full sentence into the input — the chip has to be
-// scannable in a 240px column, the prompt has to read like something a user
-// would type.
+// 칩에는 짧은 라벨, 입력창에는 문장.
 const EXAMPLES = [
   { k: "군집 분리", t: "군집이 잘 나뉘어 보이게 해줘" },
   { k: "전역 거리", t: "전체적인 거리 관계를 유지해줘" },
@@ -91,7 +77,8 @@ function busy(on, label) {
   st.busy = on;
   $("run").disabled = on;
   $("ex-run").disabled = on;
-  $("run").textContent = on ? (label || "실행 중…") : "분석 실행";
+  $("run-label").textContent = on ? (label || "실행 중…") : "분석 실행";
+  $("run-count").hidden = on;
 }
 
 function methodColor(m) {
@@ -111,8 +98,7 @@ function thumbPalette(c) {
 
 /* Metric axes shown in C. */
 function axes() {
-  // The C panel is a 2-column grid in a 300px rail: labels have to stay on one
-  // line, so the English gloss the report carries is dropped here.
+  // 300px 레일의 2열 격자 — 라벨은 한 줄에 들어가야 한다.
   const short = (t) => t.replace(/\s*[(（].*$/, "");
   return [{ key: "reward", label: "보상 R" }].concat(
     st.catalog.metrics.map((m) => ({ key: m, label: short(st.catalog.tokens.metric_labels[m]) })));
@@ -138,9 +124,9 @@ async function boot() {
   st.weights = Object.assign({}, st.intentWeights);
 
   const sel = $("ds-select");
-  const g1 = document.createElement("optgroup"); g1.label = "sklearn 내장 (즉시 사용)";
+  const g1 = document.createElement("optgroup"); g1.label = "내장";
   st.catalog.builtin.forEach((n) => g1.appendChild(new Option(n, n)));
-  const g2 = document.createElement("optgroup"); g2.label = "OpenML 카탈로그 (첫 실행 시 다운로드)";
+  const g2 = document.createElement("optgroup"); g2.label = "OpenML";
   st.catalog.openml.forEach((d) => g2.appendChild(new Option(d.name + "  ·  " + d.domain + "  ·  " + d.shape, d.name)));
   sel.append(g1, g2);
   sel.value = "wine";
@@ -149,11 +135,14 @@ async function boot() {
   $("label-col").addEventListener("change", () => { st.sessionId = null; });
 
   $("intent-examples").innerHTML = EXAMPLES.map((e) =>
-    '<button type="button" data-t="' + esc(e.t) + '" title="' + esc(e.t) + '">' +
+    '<button type="button" aria-pressed="false" data-t="' + esc(e.t) + '" title="' + esc(e.t) + '">' +
     esc(e.k) + "</button>").join("");
   $("intent-examples").addEventListener("click", (e) => {
-    if (e.target.dataset.t) $("intent").value = e.target.dataset.t;
+    if (!e.target.dataset.t) return;
+    $("intent").value = e.target.dataset.t;
+    syncIntentChips();
   });
+  $("intent").addEventListener("input", syncIntentChips);
 
   $("method-checks").innerHTML = Object.keys(st.catalog.search_space).map((m) =>
     '<label><input type="checkbox" value="' + m + '" checked>' +
@@ -219,6 +208,14 @@ async function boot() {
   updateHints();
 }
 
+/** 입력창 내용과 일치하는 예시 칩을 눌린 상태로 둔다. */
+function syncIntentChips() {
+  const v = $("intent").value.trim();
+  $("intent-examples").querySelectorAll("[data-t]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.t === v));
+  });
+}
+
 function uniformWeights() {
   const w = {};
   st.catalog.metrics.forEach((m) => { w[m] = 1 / st.catalog.metrics.length; });
@@ -230,10 +227,9 @@ function selectedMethods() {
 }
 
 function updateHints() {
-  // The only number worth showing up front is how much work the run is:
-  // it rides on the button that starts it, not in a paragraph beside it.
+  // 실행 규모는 버튼 위에만 표시한다.
   const n = selectedMethods().length * (+$("per-method").value);
-  $("run-count").textContent = n ? "· " + n + "개" : "";
+  $("run-count").textContent = n ? " · " + n + "개" : "";
 }
 
 /* ---------------------------------------------------------------- the run */
@@ -252,6 +248,7 @@ async function ensureSession() {
   const res = await api("/api/session", fd, true);
   st.sessionId = res.session_id;
   st.dataset = res.dataset;
+  $("panelE").classList.remove("locked");
 }
 
 /** Evaluate a config if it isn't already in the pool; returns the pool entry. */
@@ -297,15 +294,12 @@ async function run() {
     }
 
     if (st.policyOn && $("use-policy").checked) {
-      setProgress(configs.length, configs.length, "RL 정책이 예측 중");
+      setProgress(configs.length, configs.length, "RL 예측");
       await refreshPolicy();
     }
 
-    /* Local exploration starts from what the system proposes: the RL
-       prediction (if any), the reward argmax, and enough runners-up that the
-       tray opens with something to compare — D2's shared-parameter matrix
-       needs two configs before it says anything, and a panel that is empty on
-       every first run reads as broken rather than ready. */
+    /* 로컬 탐색은 RL 예측 · 보상 최대 · 차순위로 채워서 시작한다.
+       설정 매트릭스는 2개 이상 담겨야 의미가 있다. */
     st.sel = [];
     if (st.pred) st.sel.push(st.pred);
     const b = bestCand();
@@ -315,12 +309,12 @@ async function run() {
       if (!st.sel.includes(keyOf(c))) st.sel.push(keyOf(c));
     }
 
-    setProgress(configs.length, configs.length, "군집 설명 계산 중");
+    setProgress(configs.length, configs.length, "군집 설명");
     await showConfig(findCand(st.pred) || b, true);
 
     setProgress(null);
     renderAll();
-    setMsg(st.pred ? "완료 · RL 예측 표시됨" : "완료");
+    setMsg("");
   } catch (e) {
     setProgress(null);
     setMsg(e.message, true);
@@ -360,8 +354,7 @@ async function refreshPolicy() {
   }
 }
 
-/* Debounced policy refresh after weight edits — the prediction is a function
-   of w, so it must follow the sliders, but not on every input event. */
+/* 예측은 w의 함수다 — 슬라이더를 따라가되 입력마다 다시 묻진 않는다. */
 let policyTimer = null;
 function schedulePolicyRefresh() {
   if (!(st.policyOn && $("use-policy").checked && st.sessionId && st.pool.length)) return;
@@ -369,15 +362,15 @@ function schedulePolicyRefresh() {
   policyTimer = setTimeout(async () => {
     try {
       const prevPred = st.pred;
-      setMsg("RL 예측 재계산 중…");
+      setMsg("RL 예측 갱신 중…");
       await refreshPolicy();
       if (st.pred && !st.sel.includes(st.pred)) {
         st.sel = [st.pred].concat(st.sel.filter((k) => k !== prevPred));
       }
       renderAll();
-      setMsg("RL 예측 갱신됨");
+      setMsg("");
     } catch (e) {
-      setMsg("RL 예측 갱신 실패: " + e.message, true);
+      setMsg("RL 예측 갱신 실패 · " + e.message, true);
     }
   }, 700);
 }
@@ -389,9 +382,8 @@ function rescore() {
   schedulePolicyRefresh();
 }
 
-/* A slider drag fires dozens of input events; repainting the big scatter on
-   each one would stutter. Coalesce to one repaint per frame, with a timer
-   escape hatch for throttled background tabs. */
+/* 슬라이더 드래그를 프레임당 한 번의 리페인트로 합친다
+   (백그라운드 탭 대비 타이머 보조). */
 let renderQueued = false;
 function queueRender() {
   if (renderQueued) return;
@@ -437,7 +429,7 @@ function buildExpertParams() {
 
 async function runExpert() {
   if (st.busy) return;
-  if (!st.sessionId) { setMsg("먼저 분석 실행", true); return; }
+  if (!st.sessionId) { setMsg("먼저 분석을 실행하세요.", true); return; }
   busy(true, "평가 중…");
   try {
     const method = $("ex-method").value;
@@ -452,7 +444,7 @@ async function runExpert() {
     await showConfig(c, true);
     renderAll();
     schedulePolicyRefresh();
-    setMsg("추가 후 전환됨");
+    setMsg("");
   } catch (e) {
     setMsg(e.message, true);
   } finally {
@@ -460,7 +452,7 @@ async function runExpert() {
   }
 }
 
-/* ================================================ B: figure + filmstrip */
+/* ============================================== 결과 그림 + 후보 스트립 */
 async function showConfig(cfg, quiet) {
   if (!cfg) return;
   const c = findCand(keyOf(cfg)) || await ensureCandidate(cfg.method, cfg.params);
@@ -481,7 +473,7 @@ async function showConfig(cfg, quiet) {
   }
 }
 
-/** The payload shape every DimTuneViz panel understands. */
+/** DimTuneViz 패널들이 공통으로 받는 payload. */
 function payloadD() {
   const b = bestCand();
   return Object.assign({
@@ -492,7 +484,6 @@ function payloadD() {
     }),
     candidates: st.pool.slice().sort((x, y) => y.reward - x.reward),
     interactive: true,
-    weights_note: "왼쪽 A 패널의 슬라이더로 바꿀 수 있습니다. 합은 항상 1로 정규화됩니다.",
     _tokens: st.catalog.tokens,
   }, st.detail);
 }
@@ -500,11 +491,13 @@ function payloadD() {
 function renderCenter() {
   const has = !!(st.detail && st.pool.length);
   $("empty").hidden = has;
+  $("figtools").hidden = !has;
   $("figbox").hidden = !has;
   $("strip").hidden = !has;
   if (!has) return;
 
   const D = payloadD();
+  $("topmeta").innerHTML = DimTuneViz.summary(D);
   const P = DimTuneViz.panels;
   P.scatter($("plot-main"), D);
   P.corePlot($("plot-core"), D);
@@ -516,13 +509,13 @@ function renderCenter() {
   renderLegend();
 }
 
-/** The figure caption changes with the view — it is what makes the plot readable. */
+/** 보기에 따라 바뀌는 그림 설명. */
 function updateCaption() {
   if (!st.detail) return;
   const q = st.detail.clusters_quality || {}, cur = st.detail.showing;
   const isPred = st.showing === st.pred;
   const head = "<b>" + esc(cur.method.toUpperCase()) + "</b> · " + esc(PT(cur.params)) +
-    (isPred ? ' · <b style="color:' + PRED_COLOR + '">RL 정책이 예측한 설정</b>' : "") +
+    (isPred ? ' · <b style="color:' + PRED_COLOR + '">RL 예측</b>' : "") +
     " · ";
   $("fig-cap").innerHTML = head + (st.view === "core"
     ? "평균 핵심도 " + f2(q.mean_core) + " · 주변부 기준 " + f2(DimTuneViz.getCoreCut())
@@ -530,8 +523,7 @@ function updateCaption() {
       (q.ari != null ? " · ARI " + f2(q.ari) : ""));
 }
 
-/** Nudge, never auto-jump: if the recommendation moved away from what the
- *  user is looking at, say so and let them decide. */
+/** 추천이 보고 있는 설정과 달라지면 알리기만 하고, 이동은 사용자가 정한다. */
 function renderRecbar() {
   const bar = $("recbar");
   const p = st.pred && findCand(st.pred);
@@ -539,17 +531,17 @@ function renderRecbar() {
   let target = null, label = "";
   if (p && st.showing !== st.pred) {
     target = p;
-    label = 'RL 정책의 예측은 <b style="color:' + PRED_COLOR + '">' + esc(p.method.toUpperCase()) +
-      " " + esc(PT(p.params)) + "</b> (R=" + f3(p.reward) + ") 입니다.";
+    label = 'RL 예측 <b style="color:' + PRED_COLOR + '">' + esc(p.method.toUpperCase()) +
+      " " + esc(PT(p.params)) + "</b> · R=" + f3(p.reward);
   } else if (!p && b && st.showing !== keyOf(b)) {
     target = b;
-    label = "지금 가중치 기준 보상 최대는 <b>" + esc(b.method.toUpperCase()) +
-      " " + esc(PT(b.params)) + "</b> (R=" + f3(b.reward) + ") 입니다.";
+    label = "보상 최대 <b>" + esc(b.method.toUpperCase()) +
+      " " + esc(PT(b.params)) + "</b> · R=" + f3(b.reward);
   }
   if (!target) { bar.hidden = true; return; }
   bar.hidden = false;
   bar.innerHTML = "<span>" + label + "</span>" +
-    '<button type="button" id="jump">그 설정 보기</button>';
+    '<button type="button" id="jump">보기</button>';
   $("jump").onclick = () => showConfig(target);
 }
 
@@ -571,7 +563,7 @@ function renderStrip() {
     const pinned = st.sel.includes(k);
     return '<div class="' + cls + '" data-k="' + esc(k) + '" role="button" tabindex="0">' +
       (badges ? '<span class="sbadges">' + badges + "</span>" : "") +
-      '<button class="pin' + (pinned ? " on" : "") + '" type="button" title="로컬 탐색(D)에 담기">' +
+      '<button class="pin' + (pinned ? " on" : "") + '" type="button" title="로컬 탐색에 담기">' +
       (pinned ? "담김" : "＋담기") + "</button>" +
       '<canvas width="132" height="96" style="border-color:' + methodColor(c.method) + '"></canvas>' +
       '<div class="slab">' + esc(c.method.toUpperCase()) +
@@ -594,7 +586,7 @@ function renderStrip() {
   });
 }
 
-/** The policy's grid walk as a numbered chip row — click a step to view it. */
+/** 정책의 탐색 경로 — 칩을 누르면 그 단계를 본다. */
 function renderTraj() {
   const el = $("traj");
   const on = st.trajectory.length > 1;
@@ -620,7 +612,7 @@ function renderLegend() {
   $("b-legend").innerHTML = bits.join("");
 }
 
-/** Tiny scatter thumbnail on a fixed-size canvas. */
+/** 고정 크기 캔버스에 그리는 작은 산점도. */
 function drawThumb(cv, thumb, colors) {
   const g = cv.getContext("2d");
   const W = cv.width, H = cv.height;
@@ -652,13 +644,13 @@ function toggleSelect(key) {
   renderStrip();
 }
 
-/* ========================================================= C: evaluation */
+/* ========================================================= 설정 평가 패널 */
 const BINS = 22;
 
 function renderC() {
   const host = $("c-axes");
   if (!st.pool.length) {
-    host.innerHTML = '<p class="hint">드래그하면 그 범위만 남습니다</p>';
+    host.innerHTML = '<p class="hint">분석을 실행하면 지표별 분포가 나옵니다</p>';
     $("c-reset").hidden = true;
     return;
   }
@@ -670,7 +662,7 @@ function renderC() {
     return '<div class="caxis" data-axis="' + a.key + '">' +
       '<div class="cx-head"><span>' + esc(a.label) + "</span>" +
       (r ? '<span class="range">' + f2(r[0]) + "–" + f2(r[1]) + "</span>" : "") +
-      (a.key === "reward" ? '<span class="nsel">' + nPass + "/" + st.pool.length + "개 통과</span>" : "") +
+      (a.key === "reward" ? '<span class="nsel">' + nPass + "/" + st.pool.length + "</span>" : "") +
       "</div>" +
       '<div class="cx-plot"><svg></svg><div class="brushband"></div></div></div>';
   }).join("");
@@ -679,7 +671,7 @@ function renderC() {
     const key = el.dataset.axis;
     const vals = st.pool.map((c) => axisValue(c, key)).filter((v) => v != null);
     const svg = el.querySelector("svg");
-    if (!vals.length) { svg.outerHTML = '<p class="hint">레이블이 없어 계산되지 않았습니다.</p>'; return; }
+    if (!vals.length) { svg.outerHTML = '<p class="hint">레이블 없음</p>'; return; }
     drawHist(svg, el, key, vals);
   });
 }
@@ -697,10 +689,7 @@ function drawHist(svg, el, key, vals) {
     counts[b]++;
     if (st.sel.includes(keyOf(c))) selCounts[b]++;
   });
-  /* Draw at the container's real pixel size. The viewBox used to be a fixed
-     260x52 stretched with preserveAspectRatio="none", which distorts every
-     glyph the moment the panel is taller or narrower than that ratio — and
-     the axis labels below are glyphs. Measuring first keeps the scale 1:1. */
+  /* 컨테이너의 실제 픽셀 크기로 그린다 — 고정 viewBox를 늘리면 축 글자가 찌그러진다. */
   const plot = el.querySelector(".cx-plot");
   const box = plot.getBoundingClientRect();
   const W = Math.max(140, Math.round(box.width));
@@ -713,7 +702,7 @@ function drawHist(svg, el, key, vals) {
   const base = padT + phh;
   let s = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none">';
 
-  /* count gridlines — the y scale is "몇 개" and it should be readable */
+  /* y축은 개수 — 눈금선 두 줄만 */
   const yTicks = cmax >= 4 ? [cmax, Math.round(cmax / 2)] : [cmax];
   yTicks.forEach((t) => {
     const y = base - phh * t / cmax;
@@ -782,7 +771,7 @@ function drawHist(svg, el, key, vals) {
   plot.addEventListener("pointercancel", () => { startX = null; band.style.display = "none"; });
 }
 
-/* ==================================================== D: local exploration */
+/* ======================================================== 로컬 탐색 패널 */
 function renderD() {
   renderD1();
   renderD2();
@@ -793,68 +782,101 @@ function selConfigs() {
   return st.sel.map(findCand).filter(Boolean);
 }
 
+/* 지표 열의 짧은 머리글 — 356px 레일에서 한 줄에 들어가야 한다. */
+const SHORT_METRIC = {
+  trustworthiness: "신뢰",
+  continuity: "연속",
+  knn_accuracy: "kNN",
+  distance_correlation: "거리",
+};
+function shortMetric(m) {
+  return SHORT_METRIC[m] || st.catalog.tokens.metric_labels[m].replace(/\s*[(（].*$/, "");
+}
+
+/** 열 하나의 눈금 — 후보 전체(pool)의 관측 범위. 담은 것끼리만 재면 항상
+ *  최솟값이 0이 되어 "제일 나쁨"처럼 보인다. */
+function colScale(get) {
+  const vs = st.pool.map(get).filter((v) => v != null && isFinite(v));
+  if (!vs.length) return null;
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (hi - lo < 1e-9) { lo -= 0.005; hi += 0.005; }
+  return { lo: lo, hi: hi, at: (v) => 0.1 + 0.9 * (v - lo) / (hi - lo) };
+}
+
+/** 값 하나를 숫자 + 막대 셀로. 소수점 앞 0은 떼서 폭을 아낀다. */
+function barCell(v, sc, color, digits) {
+  if (v == null) return '<td class="num"><span class="nv">—</span></td>';
+  const txt = (digits === 2 ? f2(v) : f3(v)).replace(/^0\./, ".");
+  const w = sc ? Math.max(0, Math.min(1, sc.at(v))) : 0;
+  return '<td class="num" title="' + f3(v) + '"><span class="nv">' + txt + "</span>" +
+    '<span class="nb"><i style="width:' + (100 * w).toFixed(1) + "%;background:" + color +
+    '"></i></span></td>';
+}
+
 function renderD1() {
   const host = $("d1");
   const cs = selConfigs();
   $("d1-clear").hidden = !cs.length;
   if (!cs.length) {
-    host.innerHTML = '<p class="hint">＋담기로 설정을 담으세요</p>';
+    host.innerHTML = '<p class="hint">후보에서 ＋담기</p>';
     return;
   }
   const T = st.catalog.tokens;
-  const qs = st.pool.map((c) => c.q).filter((q) => q != null);
-  const qlo = qs.length ? Math.min(...qs) : 0, qhi = qs.length ? Math.max(...qs) : 1;
   const b = bestCand();
+  const hasQ = cs.some((c) => c.q != null);
 
-  host.innerHTML = cs.map((c, i) => {
+  const cols = [{ key: "reward", label: "R", full: "의도 가중 보상 R",
+                  get: (c) => c.reward, digits: 3 }];
+  st.catalog.metrics.forEach((m) => cols.push({
+    key: m, label: shortMetric(m), full: T.metric_labels[m],
+    get: (c) => c.metrics[m], digits: 3,
+  }));
+  if (hasQ) cols.push({ key: "q", label: "선호", full: "정책 선호도 V(s)",
+                        get: (c) => c.q, digits: 2, red: true });
+  cols.forEach((col) => { col.sc = colScale(col.get); });
+
+  const head = "<tr><th class=\"h-cfg\">설정</th>" + cols.map((col) =>
+    '<th title="' + esc(col.full) +
+    (col.sc ? " · 막대 눈금 " + f2(col.sc.lo) + "–" + f2(col.sc.hi) : "") +
+    '">' + esc(col.label) + "</th>").join("") + "</tr>";
+
+  const body = cs.map((c) => {
     const k = keyOf(c);
     const isPred = k === st.pred, isBest = b && keyOf(b) === k;
-    const qn = c.q != null && qhi > qlo ? (c.q - qlo) / (qhi - qlo) : null;
-    /* Four of these have to stand in the tray without scrolling, so the card
-       is two columns: the thumbnail (with the policy-preference bar tucked
-       under it, where the column is otherwise empty) and a text stack whose
-       head row carries the reward instead of spending a line on it. */
-    return '<div class="dcard' + (isPred ? " pred" : "") + '" data-k="' + esc(k) + '">' +
-      '<div class="dcthumb">' +
-        '<canvas width="108" height="86" style="border-color:' + methodColor(c.method) + '" data-i="' + i + '"></canvas>' +
-        (qn != null
-          ? '<div class="qrow" title="정책 선호도 V(s)"><span>선호</span>' +
-            '<span class="qbar"><i style="width:' + (100 * qn).toFixed(0) + '%"></i></span>' +
-            "<span>" + f2(c.q) + "</span></div>"
-          : "") +
-      "</div>" +
-      "<div>" +
-        '<div class="dc-head"><span class="mchip"><span class="dot" style="background:' +
-          methodColor(c.method) + '"></span>' + esc(c.method.toUpperCase()) + "</span>" +
-          (isPred ? '<span class="dbadge pred">RL 예측</span>' : "") +
-          (isBest ? '<span class="dbadge best">R 최대</span>' : "") +
-          '<span class="dr"><small>R</small>' + f3(c.reward) + "</span></div>" +
+    const mc = methodColor(c.method);
+    return '<tr class="' + (isPred ? "pred" : "") + '" data-k="' + esc(k) + '">' +
+      '<td class="c-cfg">' +
+        '<div class="cfg-name"><span class="mchip"><span class="dot" style="background:' +
+          mc + '"></span>' + esc(c.method.toUpperCase()) + "</span>" +
+          (isPred ? '<span class="dbadge pred">RL</span>' : "") +
+          (isBest ? '<span class="dbadge best">최대</span>' : "") + "</div>" +
         '<div class="dparams" title="' + esc(PT(c.params)) + '">' + esc(PT(c.params)) + "</div>" +
-        '<div class="dmets">' + st.catalog.metrics.map((m) =>
-          "<span>" + esc(T.metric_labels[m].replace(/\(.*\)/, "").trim()) + " <b>" + f3(c.metrics[m]) + "</b></span>").join("") +
-        "</div>" +
         '<div class="dacts"><button data-act="show">크게 보기</button>' +
         '<button data-act="detail">자세히</button>' +
         '<button data-act="drop">빼기</button></div>' +
-      "</div></div>";
+      "</td>" +
+      cols.map((col) => barCell(col.get(c), col.sc, col.red ? PRED_COLOR : mc, col.digits)).join("") +
+      "</tr>";
   }).join("");
 
-  host.querySelectorAll(".dcard").forEach((card, i) => {
+  host.innerHTML = '<table class="dtable"><thead>' + head + "</thead><tbody>" + body +
+    "</tbody></table>" +
+    '<p class="dtnote">막대 = 후보 ' + st.pool.length + "개 중 위치</p>";
+
+  host.querySelectorAll("tbody tr").forEach((row, i) => {
     const c = cs[i];
-    const cv = card.querySelector("canvas");
-    if (c.thumb) drawThumb(cv, c.thumb, thumbPalette(c));
-    card.querySelector('[data-act="show"]').addEventListener("click", () => showConfig(c));
-    card.querySelector('[data-act="detail"]').addEventListener("click", () => showOverlay(c));
-    card.querySelector('[data-act="drop"]').addEventListener("click", () => toggleSelect(keyOf(c)));
+    row.querySelector('[data-act="show"]').addEventListener("click", () => showConfig(c));
+    row.querySelector('[data-act="detail"]').addEventListener("click", () => showOverlay(c));
+    row.querySelector('[data-act="drop"]').addEventListener("click", () => toggleSelect(keyOf(c)));
   });
 }
 
-/* D2: which (기법·파라미터 값) tokens the pinned configs share. */
+/* 담은 설정들이 공유하는 (기법·파라미터 값) 토큰. */
 function renderD2() {
   const host = $("d2");
   const cs = selConfigs();
   if (cs.length < 2) {
-    host.innerHTML = '<p class="hint">2개 이상 담으면 나타납니다</p>';
+    host.innerHTML = '<p class="hint">2개 이상 담으면 표시</p>';
     return;
   }
   const tokens = [];
@@ -902,17 +924,17 @@ function renderD2() {
   });
 }
 
-/* D3: the distribution of one parameter over the filter-passing pool. */
+/* 필터를 통과한 후보들에서 한 파라미터의 분포. */
 function renderD3() {
   const host = $("d3");
-  if (!st.pool.length) { host.innerHTML = '<p class="hint">실행하면 나타납니다</p>'; return; }
+  if (!st.pool.length) { host.innerHTML = '<p class="hint">실행 후 표시</p>'; return; }
   const pname = $("d3-param").value;
   const grid = [];
   Object.entries(st.catalog.search_space).forEach(([m, sp]) => {
     if (sp[pname]) sp[pname].forEach((v) => { if (!grid.includes(v)) grid.push(v); });
   });
   grid.sort((a, b) => a - b);
-  if (!grid.length) { host.innerHTML = '<p class="hint">이 파라미터를 쓰는 기법이 없습니다.</p>'; return; }
+  if (!grid.length) { host.innerHTML = '<p class="hint">해당 기법 없음</p>'; return; }
 
   const counts = grid.map(() => 0), selCounts = grid.map(() => 0);
   st.pool.filter(passesFilters).forEach((c) => {
@@ -962,8 +984,8 @@ async function showOverlay(cfg) {
     }
     const D = Object.assign(payloadD(), st.details[k]);
     $("overlay-title").textContent = c.method.toUpperCase() + " · " + PT(c.params);
-    $("overlay-sub").textContent = "군집 설명 · 모델 비교 · 데이터 분석 — 후보 썸네일을 누르면 그 설정으로 전환됩니다.";
-    /* unhide BEFORE rendering — canvases painted at display:none measure 0×0 */
+    $("overlay-sub").textContent = "후보 썸네일을 누르면 그 설정으로 전환";
+    /* 렌더 전에 먼저 unhide — display:none 캔버스는 0×0으로 측정된다 */
     $("overlay").hidden = false;
     DimTuneViz.render($("overlay-body"), D);
     $("overlay-body").scrollTop = 0;
@@ -975,10 +997,13 @@ async function showOverlay(cfg) {
 
 /* ---------------------------------------------------------------- render */
 function renderAll() {
+  const ready = st.pool.length > 0;
+  $("panelC").classList.toggle("locked", !ready);
+  $("panelE").classList.toggle("locked", !st.sessionId);
   renderCenter();
   renderC();
   renderD();
 }
 
-boot().catch((e) => setMsg("초기화 실패: " + e.message, true));
+boot().catch((e) => setMsg("초기화 실패 · " + e.message, true));
 })();
