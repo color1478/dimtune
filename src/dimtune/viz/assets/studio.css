@@ -225,17 +225,17 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 #thumbs { flex: 1 1 auto; min-height: 96px; display: flex; flex-direction: column; }
 .ctwrap { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .ctable {
-  width: 100%; border-collapse: collapse; font-size: 12px;
+  width: 100%; border-collapse: collapse; font-size: 11px;
   font-variant-numeric: tabular-nums; table-layout: fixed;
 }
 /* Percentage widths, so no column width can produce a horizontal scrollbar */
-.ctable col.c-m { width: 17%; }
-.ctable col.c-param { width: 8%; }
-.ctable col.c-score { width: 10.5%; }
-.ctable col.c-metric { width: 8.8%; }
-.ctable col.c-pin { width: 4.5%; }
+.ctable col.c-m { width: 18.5%; }
+.ctable col.c-param { width: 7.3%; }
+.ctable col.c-score { width: 9.5%; }
+.ctable col.c-metric { width: 7.4%; }
+.ctable col.c-pin { width: 4.3%; }
 @media (min-width: 1381px) and (max-width: 1580px) {
-  .ctable { font-size: 10.5px; }
+  .ctable { font-size: 10px; }
   .ctable thead th { font-size: 9px; padding-left: 1px; padding-right: 1px; letter-spacing: -.02em; }
   .ctable td.fill { padding: 0 3px; }
   .ctable td.ct-m { padding-left: 5px; }
@@ -243,8 +243,8 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .ctable thead th {
   position: sticky; top: 0; z-index: 2;
   background: var(--surface-1); cursor: pointer; user-select: none;
-  font-size: 10.5px; font-weight: 650; color: var(--text-secondary);
-  text-align: right; white-space: nowrap; padding: 5px 4px 6px;
+  font-size: 9.5px; font-weight: 650; color: var(--text-secondary);
+  text-align: right; white-space: nowrap; padding: 5px 2px 6px;
   overflow: hidden; text-overflow: ellipsis;
   border-bottom: 1px solid var(--axis);
 }
@@ -271,7 +271,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .ctable td.ct-m .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
 /* Numeric cell: a fill growing from the left with the value on top, right-aligned */
-.ctable td.fill { position: relative; text-align: right; padding: 0 5px; overflow: hidden; }
+.ctable td.fill { position: relative; text-align: right; padding: 0 3px; overflow: hidden; }
 .ctable td.fill > i {
   position: absolute; left: 0; top: 3px; bottom: 3px;
   display: block; border-radius: 0 2px 2px 0;

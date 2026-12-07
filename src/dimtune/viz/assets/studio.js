@@ -931,7 +931,7 @@ function paramColumns() {
 function candColumns() {
   const T = st.catalog.tokens;
   const SHORT_PARAM = { perplexity: "perp", early_exaggeration: "exag",
-                        n_neighbors: "nbrs", min_dist: "dist" };
+                        n_neighbors: "nbrs", min_dist: "dist", MN_ratio: "MN" };
   const cols = paramColumns().map((k) => ({
     key: k, label: SHORT_PARAM[k] || k, full: k, kind: "param",
     get: (c) => (k in c.params ? c.params[k] : null),

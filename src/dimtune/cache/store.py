@@ -69,6 +69,19 @@ class EmbeddingCache:
             )
         )
 
+    def get_metrics(self, dataset_id: str, method: str, params: dict[str, Any]) -> Optional[dict]:
+        """Metric vector only (no npz load) — the hot path of offline RL, which
+        never needs embeddings. None on a miss."""
+        key = canonical_key(dataset_id, method, params)
+        npz_path, meta_path = self._paths(key)
+        if not (npz_path.exists() and meta_path.exists()):
+            return None
+        return json.loads(meta_path.read_text())["metrics"]
+
+    def metrics_or_compute(self, dataset: Dataset, method: str, params: dict[str, Any]) -> dict:
+        hit = self.get_metrics(dataset.name, method, params)
+        return hit if hit is not None else self.get_or_compute(dataset, method, params)["metrics"]
+
     def get_or_compute(
         self, dataset: Dataset, method: str, params: dict[str, Any], random_state: int = 42
     ) -> dict:

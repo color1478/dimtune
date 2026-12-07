@@ -12,18 +12,26 @@
   * the manual-tuning baseline of PLAN.md G2 (per-method default params) is
     scored from the same cache, so "x% over manual" is finally a number.
 
+v2 (docs/DESIGN.md §9-10): policies are trained in the v2 env (COMMIT action,
+grid-normalized best-so-far reward with a step cost, random starts, scaled
+phi + w (x) phi) and evaluated from a *random* start by default — seeded per
+search seed, so RL's first evaluation is drawn from the same distribution as
+random search's. `--eval-start pca` reproduces the v1 product path.
+
 Usage:
-    python scripts/evaluate_lodo.py                     # all 9 datasets, ~45 min
+    python scripts/evaluate_lodo.py                     # all 9 datasets
     python scripts/evaluate_lodo.py --holdouts wine har # subset
-    python scripts/evaluate_lodo.py --skip-training     # reuse models/lodo/*.pt
+    python scripts/evaluate_lodo.py --skip-training     # reuse models/lodo_v2/*.pt
+    python scripts/evaluate_lodo.py --datasets iris wine breast_cancer digits
 
 Outputs:
-    models/lodo/cql_no_<holdout>_s<seed>.pt   (reused on rerun)
-    experiments/lodo_results.json
+    models/lodo_v2/cql_no_<holdout>_s<seed>.pt   (reused on rerun)
+    experiments/lodo_results_v2.json             (v1 results are left untouched)
 """
 from __future__ import annotations
 
 import argparse
+import sys
 import json
 import time
 from pathlib import Path
@@ -37,8 +45,10 @@ from dimtune.dr.methods import SEARCH_SPACES, neighbor_configs
 from dimtune.metrics import weighted_reward
 from dimtune.metrics.quality import METRIC_NAMES
 from dimtune.rl.agent import DiscreteCQLAgent
-from dimtune.rl.env import ACTIONS, GridTuningEnv, collect_offline_transitions, default_params
-from dimtune.rl.state import STATE_DIM
+from dimtune.rl.env import default_params
+from dimtune.rl.rollout import hybrid_search, pad, rl_rollout
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling train_cql.py
+from train_cql import add_env_args, train  # noqa: E402
 
 ALL_DATASETS = [
     "iris", "wine", "breast_cancer", "digits",
@@ -63,8 +73,8 @@ def grid_rewards(ds, weights, cache) -> list[tuple[str, dict, float]]:
     out = []
     for method in SEARCH_SPACES:
         for params in neighbor_configs(method):
-            rec = cache.get_or_compute(ds, method, params)
-            out.append((method, params, weighted_reward(rec["metrics"], weights)))
+            out.append((method, params,
+                        weighted_reward(cache.metrics_or_compute(ds, method, params), weights)))
     return out
 
 
@@ -76,8 +86,8 @@ def manual_baseline(ds, weights, cache) -> dict:
     """
     per_method = {}
     for method in SEARCH_SPACES:
-        rec = cache.get_or_compute(ds, method, default_params(method))
-        per_method[method] = weighted_reward(rec["metrics"], weights)
+        met = cache.metrics_or_compute(ds, method, default_params(method))
+        per_method[method] = weighted_reward(met, weights)
     return {
         "per_method": per_method,
         "best_default": max(per_method.values()),
@@ -110,112 +120,70 @@ def curve_stats(curve: list[float], lo: float, hi: float, budget: int) -> dict:
     }
 
 
-def rl_rollout(ds, weights, cache, policy_path: str, budget: int) -> dict:
-    agent = DiscreteCQLAgent(STATE_DIM, ACTIONS)
-    agent.load(policy_path)
-    env = GridTuningEnv(ds, weights, cache, horizon=budget)
-    s = env.reset()
-    curve = [float(env.best_R)]
-    visited = [(env.method, dict(env.params), float(env.R))]
-    done = False
-    while not done:
-        s, _, done, info = env.step(agent.act(s, env.action_mask()))
-        curve.append(float(info["best_R"]))
-        visited.append((env.method, dict(env.params), float(env.R)))
-    return {"best_reward": float(info["best_R"]), "best_config": info["best"],
-            "curve": curve[:budget], "visited": visited}
-
-
-def hybrid_rollout(ds, weights, cache, policy_path: str, budget: int,
-                   rl_steps: int = 5, warm_k: int = 2, random_state: int = 0) -> dict:
-    """RL warm-start -> BO hybrid (PLAN.md §4 risk fallback).
-
-    The policy spends `rl_steps` of the budget walking the grid; its top-k
-    distinct configs seed BO, which spends the rest. The seeded trials
-    re-evaluate cached configs, so their cost is honest — they count
-    against BO's share of the budget.
-    """
-    rl = rl_rollout(ds, weights, cache, policy_path, rl_steps)
-    seen: dict[str, tuple] = {}
-    for method, params, r in rl["visited"][:rl_steps]:
-        seen[f"{method}:{sorted(params.items())}"] = (r, method, params)
-    top = sorted(seen.values(), key=lambda t: -t[0])[:warm_k]
-    bo = bo_search(ds, weights, cache, budget=budget - rl_steps,
-                   random_state=random_state,
-                   warm_start=[(m, p) for _, m, p in top])
-    bo_curve = np.maximum.accumulate(
-        [h["reward"] for h in bo["history"]]).tolist()
-    curve = rl["curve"][:rl_steps]
-    best_so_far = curve[-1]
-    curve += [max(best_so_far, v) for v in bo_curve]
-    best_reward = curve[-1]
-    best_config = (rl["best_config"] if rl["best_reward"] >= bo["best_reward"]
-                   else bo["best_config"])
-    return {"best_reward": float(best_reward), "best_config": best_config,
-            "curve": curve[:budget]}
-
-
-def train_policy(holdout: str, datasets_by_name: dict, cache, seed: int,
-                 episodes: int, horizon: int, updates: int, alpha: float,
-                 out_path: Path) -> None:
-    train_sets = [ds for name, ds in datasets_by_name.items() if name != holdout]
-    transitions = collect_offline_transitions(
-        train_sets, cache, n_episodes_per_dataset=episodes,
-        horizon=horizon, random_state=seed,
-    )
-    agent = DiscreteCQLAgent(STATE_DIM, ACTIONS, alpha=alpha, seed=seed)
-    agent.train_offline(transitions, n_updates=updates, seed=seed)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    agent.save(str(out_path))
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--holdouts", nargs="+", default=ALL_DATASETS)
+    ap.add_argument("--datasets", nargs="+", default=ALL_DATASETS,
+                    help="LODO pool (each needs a precomputed grid)")
+    ap.add_argument("--holdouts", nargs="+", default=None, help="default: all of --datasets")
     ap.add_argument("--cache", default="cache_store")
     ap.add_argument("--budget", type=int, default=20)
     ap.add_argument("--train-seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--search-seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
-    ap.add_argument("--episodes", type=int, default=200)
-    ap.add_argument("--horizon", type=int, default=10)
     ap.add_argument("--updates", type=int, default=30000)
     ap.add_argument("--alpha", type=float, default=1.0)
+    ap.add_argument("--eval-start", default="random",
+                    help="'random' (seeded per search seed) or a method name, e.g. pca (v1)")
+    ap.add_argument("--hybrid-rl-steps", type=int, default=5)
     ap.add_argument("--skip-training", action="store_true",
-                    help="reuse existing models/lodo/*.pt")
-    ap.add_argument("--out", default="experiments/lodo_results.json")
+                    help="reuse existing checkpoints in --models")
+    ap.add_argument("--models", default="models/lodo_v2")
+    ap.add_argument("--out", default="experiments/lodo_results_v2.json")
+    add_env_args(ap)
+    ap.set_defaults(episodes=200)
     args = ap.parse_args()
+    holdouts = args.holdouts or args.datasets
 
     cache = EmbeddingCache(args.cache)
     print("loading datasets ...", flush=True)
-    datasets_by_name = {n: load_dataset(n) for n in ALL_DATASETS}
+    datasets_by_name = {n: load_dataset(n) for n in args.datasets}
 
     results = {
         "protocol": {
-            "budget": args.budget, "train_seeds": args.train_seeds,
+            "version": 2, "budget": args.budget, "train_seeds": args.train_seeds,
             "search_seeds": args.search_seeds, "episodes_per_dataset": args.episodes,
             "horizon": args.horizon, "updates": args.updates, "alpha": args.alpha,
-            "intents": INTENT_PROFILES, "datasets": ALL_DATASETS,
+            "train_start": args.train_start, "eval_start": args.eval_start,
+            "reward_norm": args.reward_norm, "step_cost": args.step_cost,
+            "stay_prob": args.stay_prob, "interaction": not args.no_interaction,
+            "hybrid_rl_steps": args.hybrid_rl_steps,
+            "grid_size": sum(1 for m in SEARCH_SPACES for _ in neighbor_configs(m)),
+            "intents": INTENT_PROFILES, "datasets": args.datasets,
         },
         "holdouts": {},
     }
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    for holdout in args.holdouts:
+    for holdout in holdouts:
         t0 = time.time()
         ds = datasets_by_name[holdout]
+        train_sets = [d for n, d in datasets_by_name.items() if n != holdout]
         print(f"\n=== holdout: {holdout} ===", flush=True)
 
         # 1) policies (one per training seed, shared across intents)
-        policy_paths = []
+        agents = []
         for seed in args.train_seeds:
-            p = Path(f"models/lodo/cql_no_{holdout}_s{seed}.pt")
-            if not (args.skip_training and p.exists()):
+            p = Path(args.models) / f"cql_no_{holdout}_s{seed}.pt"
+            if args.skip_training and p.exists():
+                agents.append((seed, DiscreteCQLAgent.from_checkpoint(str(p))))
+            else:
                 print(f"  training seed {seed} ...", flush=True)
-                train_policy(holdout, datasets_by_name, cache, seed,
-                             args.episodes, args.horizon, args.updates,
-                             args.alpha, p)
-            policy_paths.append(p)
+                agents.append((seed, train(train_sets, cache, args, seed=seed, out=p)))
+
+        # RL/hybrid starts: random -> one start per search seed (same seeds as
+        # BO/random); a fixed method -> deterministic, one run per policy
+        starts = ([(s, "random") for s in args.search_seeds] if args.eval_start == "random"
+                  else [(None, args.eval_start)])
 
         # 2) evaluation per intent profile
         holdout_res = {}
@@ -245,18 +213,28 @@ def main() -> None:
                     "best_config": bo["best_config"], "curve": curve,
                     **curve_stats(curve, lo, hi, args.budget)})
 
-            for seed, p in zip(args.train_seeds, policy_paths):
-                rl = rl_rollout(ds, weights, cache, str(p), args.budget)
-                rl.pop("visited")
-                runs["rl"].append({
-                    "train_seed": seed, **rl,
-                    **curve_stats(rl["curve"], lo, hi, args.budget)})
+            for tseed, agent in agents:
+                for sseed, start in starts:
+                    rl = rl_rollout(agent, ds, weights, cache, args.budget,
+                                    start=start, seed=sseed)
+                    runs["rl"].append({
+                        "train_seed": tseed, "search_seed": sseed,
+                        "best_reward": rl["best_reward"], "best_config": rl["best_config"],
+                        "n_evals": len(rl["curve"]), "committed": rl["committed"],
+                        "start": list(rl["visited"][0][:2]),
+                        "curve": pad(rl["curve"], args.budget),
+                        **curve_stats(rl["curve"], lo, hi, args.budget)})
 
-                hyb = hybrid_rollout(ds, weights, cache, str(p), args.budget,
-                                     random_state=seed)
-                runs["hybrid"].append({
-                    "train_seed": seed, **hyb,
-                    **curve_stats(hyb["curve"], lo, hi, args.budget)})
+                    hyb = hybrid_search(agent, ds, weights, cache, args.budget,
+                                        rl_steps=args.hybrid_rl_steps, start=start,
+                                        seed=sseed,
+                                        random_state=tseed if sseed is None else sseed)
+                    runs["hybrid"].append({
+                        "train_seed": tseed, "search_seed": sseed,
+                        "best_reward": hyb["best_reward"], "best_config": hyb["best_config"],
+                        "rl_evals": len(hyb["rl"]["curve"]),
+                        "curve": pad(hyb["curve"], args.budget),
+                        **curve_stats(hyb["curve"], lo, hi, args.budget)})
 
             holdout_res[intent_name] = {
                 "grid_optimum": {"reward": hi, "config": [opt_method, opt_params]},
@@ -264,11 +242,11 @@ def main() -> None:
                 "manual": manual,
                 "runs": runs,
             }
-            rl_best = max(r["best_reward"] for r in runs["rl"])
-            print(f"  [{intent_name:8s}] opt={hi:.4f}  "
-                  f"rl_best={rl_best:.4f}  "
-                  f"manual_best={manual['best_default']:.4f}  "
-                  f"pca={manual['pca_default']:.4f}", flush=True)
+            auc = {k: np.mean([r["auc_norm"] for r in runs[k]]) for k in runs}
+            rl_n = np.mean([r["n_evals"] for r in runs["rl"]])
+            print(f"  [{intent_name:8s}] opt={hi:.4f} ({opt_method:6s}) AUC "
+                  + " ".join(f"{k}={v:.3f}" for k, v in auc.items())
+                  + f"  rl_evals={rl_n:.1f}", flush=True)
 
         results["holdouts"][holdout] = holdout_res
         with open(out_path, "w", encoding="utf-8") as f:

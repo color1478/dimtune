@@ -19,10 +19,10 @@
 docs/            PLAN.md(실행 계획) · DESIGN.md(기술 설계) · RELATED_WORK.md(관련 연구)
 src/dimtune/
   data/          데이터셋 로더(sklearn 내장 + OpenML 카탈로그 18종) + 전처리
-  dr/            PCA·UMAP·t-SNE 통합 래퍼 + 이산 탐색 공간
+  dr/            PCA·UMAP·t-SNE·PaCMAP 통합 래퍼 + 이산 탐색 공간 (112설정)
   metrics/       Trustworthiness·Continuity·KNN 정확도·거리 상관 + 의도 가중 보상
   cache/         (dataset, method, params) → 임베딩+지표 캐시
-  rl/            메타피처·상태 표현 / 그리드 튜닝 환경 / 이산 CQL 에이전트
+  rl/            메타피처·상태 표현 / 그리드 튜닝 환경 / 이산 CQL 에이전트 / 롤아웃·하이브리드
   intent/        자연어 의도 → 지표 가중치 (LLM + 규칙 기반 폴백)
   baselines/     랜덤 서치 · Optuna TPE(BO) (+ RL warm-start 하이브리드)
   viz/           결과 시각화: 모델 비교 · 데이터 분석 · 군집 설명
@@ -57,9 +57,10 @@ python scripts/train_cql.py --datasets digits breast_cancer --updates 5000
 # 3) 학습 미사용 데이터셋에서 전이 성능 평가 (vs BO, 랜덤) — best-so-far 곡선까지 기록
 python scripts/evaluate_transfer.py --holdout wine --budget 20
 
-# 3-1) 전체 LODO 평가: 9종을 차례로 홀드아웃 + 의도 4종 (논문용 본 실험, ~50분)
-python scripts/evaluate_lodo.py                      # → experiments/lodo_results.json
-python scripts/summarize_lodo.py                     # → experiments/LODO_REPORT.md
+# 3-1) 전체 LODO 평가: 9종을 차례로 홀드아웃 + 의도 4종 (논문용 본 실험)
+python scripts/evaluate_lodo.py                      # → experiments/lodo_results_v2.json
+python scripts/summarize_lodo.py --in experiments/lodo_results_v2.json --out experiments/LODO_REPORT_v2.md
+#      v1 근사 재현(ablation): --train-start pca --eval-start pca --reward-norm none --step-cost 0 --no-interaction
 
 # 3-2) 메타피처 ablation: φ(X)를 0으로 만든 정책과 비교 (전이의 출처 검증)
 python scripts/ablate_metafeatures.py --holdouts wine satimage har
@@ -218,7 +219,7 @@ curl -X POST localhost:8000/report \
 | `POST /api/evaluate` | 설정 1개 → 지표 · 보상 · 썸네일 |
 | `POST /api/explain` | 설정 1개 → 산점도 · 군집 설명 |
 | `POST /api/recommend` | 학습된 CQL 정책의 선택 |
-| `POST /api/policy` | RL 예측 묶음: 정책의 그리드 탐색 궤적 + 예측 설정 + 후보별 선호도 Q(s, STAY) |
+| `POST /api/policy` | RL 예측 묶음: 정책의 그리드 탐색 궤적 + 예측 설정 + 후보별 선호도 (1 − V(s)). `mode="hybrid"`면 RL warm-start → BO |
 
 세션은 인메모리이고 최근 8개만 유지합니다 — 단일 노드 ML 서버 전제입니다.
 
@@ -254,7 +255,15 @@ curl -X POST localhost:8000/report \
       기본값 암기"에 가까움. PLAN §4가 지목한 리스크가 실제로 발생 (학습 시드 1개 기준)
 - [x] 예산 구간 재분석 (`scripts/analyze_budget.py`) — 저장된 곡선에서 k=1·2·3·5·10·20
       시점 정규화 품질을 뽑아 주장 가능한 구간을 특정 → `experiments/BUDGET_SWEEP.md`
-- [ ] **2단계(후속) — M2 결과가 지목한 순서대로**:
+- [x] **RL v2 코드 개정** (`docs/DESIGN.md` §9-10) — 아래 후속 과제 ①~④ + 보상 설계 결함을
+      한 번에 수정. 각 수정은 `scripts/train_cql.py` 플래그로 개별 ablation 가능:
+      그리드 46 → 112설정(PaCMAP 추가) · STAY를 COMMIT(종료) 행동으로 복원 · 보상을
+      best-so-far 개선 − 평가 비용으로 교체(v1 보상은 누적 시 마지막 위치 R_T가 섞여
+      potential-based 불변성이 깨져 있었음) · 데이터셋별 그리드 min–max 보상 정규화 ·
+      φ(X) 고정 스케일링 + w⊗φ 상호작용 항 · 무작위 시작 · 하이브리드 공용 구현
+      (`dimtune.rl.rollout`, `/api/policy` `mode="hybrid"`).
+      **v2 LODO 재실험은 아직** — 9종 데이터셋의 112설정 사전 계산이 선행되어야 함
+- [ ] **2단계(후속) — M2 결과가 지목한 순서대로** (코드는 v2에 반영, 실험 검증 대기):
       ① 탐색 그리드 확장(46 → 100+설정: UMAP 6×5 전체 · t-SNE 5×3 · PaCMAP 추가)
       — 현재 그리드로는 어떤 탐색기도 차별화되지 않으므로 모든 후속 비교의 전제
       ② 하이브리드를 기본 추천 경로로 승격 (스튜디오 "RL 예측" → RL warm-start BO)
