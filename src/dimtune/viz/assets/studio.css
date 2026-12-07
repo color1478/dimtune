@@ -8,7 +8,8 @@ html, body { height: 100%; overflow: hidden; }
   --rail-line: #dcdad3;
   font-variant-numeric: tabular-nums;
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 304px 396px;
+  grid-template-columns:
+    minmax(240px, 280px) minmax(420px, 1fr) minmax(260px, 304px) minmax(320px, 396px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "top top top top" "left center right cand";
   height: 100vh;
@@ -41,6 +42,14 @@ html, body { height: 100%; overflow: hidden; }
 .msg { font-size: 11px; color: var(--text-muted); margin-top: 4px; line-height: 1.35; }
 .msg.error { color: #d03b3b; font-weight: 550; }
 
+/* viz.css의 `section { margin-top: 48px }`는 리포트의 섹션 간격이다.
+   스튜디오는 같은 파일을 쓰므로 각 열 첫 패널이 48px 밀려 상단에 빈 띠가 생긴다.
+   오버레이(.viz-root) 안의 리포트 섹션은 그대로 두고 앱 셸에서만 해제한다. */
+.app section { margin-top: 0; }
+.app section > h2 {
+  text-transform: none; letter-spacing: -0.01em; color: var(--text-primary);
+}
+
 /* ---- 열/패널 공통 ---- */
 .col { overflow-y: auto; min-height: 0; }
 .leftcol   { grid-area: left;   border-right: 1px solid var(--border); background: var(--surface-1); }
@@ -48,7 +57,7 @@ html, body { height: 100%; overflow: hidden; }
 .rightcol  { grid-area: right;  border-left: 1px solid var(--border); background: var(--surface-1); }
 .candcol   { grid-area: cand;   border-left: 1px solid var(--border); background: var(--surface-1); }
 
-.panel { padding: 10px 16px 12px; }
+.panel { padding: 12px 16px 14px; }
 .leftcol .panel + .panel { border-top: 1px solid var(--axis); }
 .centercol .panel { padding: 12px 20px 14px; display: flex; flex-direction: column; min-height: 0; }
 .centercol .panel > .ph,
@@ -403,23 +412,42 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .overlay-body { flex: 1; overflow-y: auto; padding: 20px 26px 60px; }
 
 /* Narrow screens: stack the shell instead of squeezing the board. */
-@media (max-width: 1180px) {
+@media (max-width: 1260px) {
   html, body { overflow: auto; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto auto;
          grid-template-areas: "top" "left" "center" "cand" "right"; height: auto; }
   .col { overflow: visible; border: 0 !important; border-bottom: 1px solid var(--border) !important; }
-  #panelB .plot canvas.scatter { height: 440px; }
+  .rightcol, .rightcol .panel, .candcol, .candcol .panel { overflow: visible; }
+  #panelB .plot canvas.scatter { min-height: 420px; }
+  .ctwrap { max-height: none; }
 }
 
 
 /* ---- 낮은 화면(노트북 ~768px)에서도 세 열이 스크롤 없이 들어가도록 ---- */
+/* 낮은 화면(노트북)에서도 네 열이 들어가도록 세로 여백만 줄인다 */
 @media (max-height: 860px) {
-  .panel { padding: 8px 14px 10px; }
+  .panel { padding: 9px 14px 11px; }
+  .centercol .panel { padding: 9px 18px 11px; }
   .step { padding: 5px 0; }
-  .cx-plot { height: 22px; }
-  .caxis .cx-head { font-size: 10.5px; margin-bottom: 1px; }
-  #panelB .plot canvas.scatter { height: min(38vh, 400px); }
-  button.primary { margin-top: 8px; padding: 7px 18px; }
+  .sh { margin: 8px 0 4px; padding-top: 6px; }
+  #panelB .plot canvas.scatter { min-height: 240px; }
+  .explain { min-height: 78px; margin-top: 7px; padding-top: 7px; }
+  button.primary { margin-top: 10px; padding: 7px 18px; }
+  #dhist svg { height: 70px; }
+  .cprow { padding: 3px 0; }
+  .pfrow { margin-top: 1px; }
+  .crtable td { padding: 2px 0; }
+}
+
+/* 아주 낮은 창(노트북 768 등)에서는 보여줄 개수를 줄인다 —
+   스크롤로 미루는 것보다 줄여서 한 화면에 두는 쪽이 낫다. */
+@media (max-height: 780px) {
+  #panelB .plot canvas.scatter { min-height: 200px; }
+  .cprow .pfrow:nth-of-type(3) { display: none; }   /* 군집당 변수 2개 */
+  .crtable tr:nth-child(n+4) { display: none; }     /* 상관 3쌍 */
+  #dhist svg { height: 62px; }
+  .explain { min-height: 70px; }
+  .parambar { padding: 4px 10px 5px; }
 }
 
 
@@ -452,7 +480,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 
 /* 우열: 결과 상세가 남는 높이를 가져가고, 아래 두 섹션은 바닥에 붙는다 */
 .rightcol { display: flex; flex-direction: column; overflow: hidden; }
-.rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 /* 네 칸이 한 화면에 들어가야 한다 — 남는 높이는 군집 성격이 먹고,
    길어질 수 있는 해석만 자기 안에서 스크롤한다. */
 #dprofile, #dhist, #dcorr { flex: 0 0 auto; }
