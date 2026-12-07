@@ -452,8 +452,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   .explain { min-height: 78px; margin-top: 7px; padding-top: 7px; }
   button.primary { margin-top: 10px; padding: 7px 18px; }
   #dhist svg { height: 70px; }
-  .cprow { padding: 3px 0; }
-  .pfrow { margin-top: 1px; }
+  .pprow { margin-top: 1px; }
   .crtable td { padding: 2px 0; }
 }
 
@@ -461,7 +460,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
    스크롤로 미루는 것보다 줄여서 한 화면에 두는 쪽이 낫다. */
 @media (max-height: 780px) {
   #panelB .plot canvas.scatter { min-height: 200px; }
-  .cprow .pfrow:nth-of-type(3) { display: none; }   /* 군집당 변수 2개 */
+  .pprow:nth-of-type(n+8) { display: none; }        /* 치우침 상위 6개만 */
   .crtable tr:nth-child(n+4) { display: none; }     /* 상관 3쌍 */
   #dhist svg { height: 62px; }
   .explain { min-height: 70px; }
@@ -621,29 +620,43 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .parambar .mchip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
-/* ---- 덩어리별 성격 --------------------------------------------------- */
-.cprow { padding: 4px 0; border-top: 1px solid var(--gridline); }
-.cprow:first-child { border-top: 0; padding-top: 0; }
-.cp-head { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 2px; }
-.cp-head .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
-.cp-head .cp-n { margin-left: auto; font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.cp-head .cp-sub { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
-.cp-head .cp-sub b { color: var(--text-primary); font-weight: 650; }
-
-/* 변수별 치우침 — 화살표와 단어가 방향을, 막대 길이가 크기를 말한다 */
-.pfrow {
-  display: grid; grid-template-columns: minmax(0, 1fr) 42px 72px;
-  align-items: center; gap: 7px; margin-top: 2px;
+/* ---- 군집 성격: 하나의 좌우 축. 군집은 점으로만 표시한다 ------------ */
+.cplegend {
+  display: flex; flex-wrap: wrap; gap: 3px 12px; margin-bottom: 8px;
+  font-size: 11.5px; color: var(--text-secondary);
 }
-.pf-n {
+.cplegend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.cplegend b { color: var(--text-primary); font-weight: 650; }
+
+.ppaxis, .pprow {
+  display: grid; grid-template-columns: minmax(0, 1fr) 116px 36px;
+  align-items: center; gap: 7px;
+}
+.ppaxis { font-size: 10.5px; color: var(--text-muted); margin-bottom: 2px; }
+.ppaxis > span:first-child, .ppaxis > span:last-child { display: none; }
+.ppaxis .ppmid {
+  grid-column: 2; display: flex; justify-content: space-between;
+  border-bottom: 1px solid var(--gridline); padding-bottom: 2px;
+}
+.ppaxis .ppmid::before { content: "낮음"; }
+.ppaxis .ppmid::after { content: "높음"; }
+
+.pprow { margin-top: 3px; }
+.pp-n {
+  display: flex; align-items: center; min-width: 0;
   font-size: 11.5px; color: var(--text-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.pf-d { font-size: 11.5px; font-weight: 650; white-space: nowrap; }
-.pf-d.up { color: #c0392b; }
-.pf-d.dn { color: #27568f; }
-.pf-bar { height: 9px; border-radius: 3px; background: var(--gridline); overflow: hidden; }
-.pf-bar i { display: block; height: 100%; border-radius: 3px; }
+.pp-c { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+.pp-bar { position: relative; height: 11px; }
+.pp-bar u {
+  position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px;
+  background: var(--text-muted); margin-left: -0.5px;
+}
+.pp-bar i { position: absolute; top: 1px; height: 9px; border-radius: 2px; }
+.pp-v { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pp-v.up { color: #c0392b; }
+.pp-v.dn { color: #27568f; }
 
 /* ---- 변수 분포 ------------------------------------------------------- */
 #dhist svg { display: block; width: 100%; height: 84px; }

@@ -1062,28 +1062,41 @@ function renderProfile() {
   }
   const T = st.catalog.tokens;
   const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
-  /* 눈금은 모든 군집에 공통 — 군집끼리 막대 길이를 비교할 수 있어야 한다. */
-  const maxEff = Math.max(0.5, ...cl.flatMap((c) => c.top_features.map((f) => Math.abs(f.effect))));
 
-  host.innerHTML = cl.map((c) => {
-    const rows = c.top_features.slice(0, 3).map((f) => {
-      const w = (100 * Math.abs(f.effect) / maxEff).toFixed(1);
-      const up = f.effect >= 0;
-      return '<div class="pfrow"><span class="pf-n" title="' + esc(f.name) + '">' + esc(f.name) +
-        "</span>" +
-        '<span class="pf-d ' + (up ? "up" : "dn") + '">' + (up ? "↑ 높음" : "↓ 낮음") + "</span>" +
-        '<span class="pf-bar"><i style="width:' + w + "%;background:" +
-        (up ? T.diverging.high : T.diverging.low) + '"></i></span></div>';
-    }).join("");
-    const lab = c.purity != null
-      ? "주로 <b>" + esc(String(c.dominant_label)) + "</b> " + pct(c.purity)
-      : "레이블 없음";
-    return '<div class="cprow">' +
-      '<div class="cp-head"><span class="dot" style="background:' + color(c.id) + '"></span>' +
-      "<b>C" + c.id + "</b><span class=\"cp-sub\">" + lab + "</span>" +
-      '<span class="cp-n">' + c.size.toLocaleString() + "개 · " + pct(c.share) + "</span></div>" +
-      rows + "</div>";
+  /* 군집별로 칸을 나누면 "C0 안에서의 순위"만 보인다. 전부 한 축에 올리고
+     어느 군집인지는 점으로만 찍어, 이 데이터에서 가장 크게 치우친 변수가
+     무엇인지부터 읽히게 한다. */
+  const rows = cl.flatMap((c) =>
+    c.top_features.map((f) => ({ id: c.id, name: f.name, effect: f.effect })));
+  rows.sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
+  const top = rows.slice(0, 9);
+  const maxEff = Math.max(0.5, ...top.map((r) => Math.abs(r.effect)));
+
+  const legend = '<div class="cplegend">' + cl.map((c) =>
+    '<span title="' + esc(c.size + "개 · " + pct(c.share) +
+      (c.purity != null ? " · 주로 " + c.dominant_label + " " + pct(c.purity) : "")) + '">' +
+    '<i style="background:' + color(c.id) + '"></i>C' + c.id +
+    (c.purity != null ? " 주로 <b>" + esc(String(c.dominant_label)) + "</b>" : "") +
+    "</span>").join("") + "</div>";
+
+  const axis = '<div class="ppaxis"><span>낮음</span><span class="ppmid"></span>' +
+    "<span>높음</span></div>";
+
+  const bars = top.map((r) => {
+    const w = (50 * Math.abs(r.effect) / maxEff).toFixed(1);
+    const up = r.effect >= 0;
+    return '<div class="pprow">' +
+      '<span class="pp-n" title="' + esc(r.name) + '">' +
+        '<i class="pp-c" style="background:' + color(r.id) + '" title="C' + r.id + '"></i>' +
+        esc(r.name) + "</span>" +
+      '<span class="pp-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") +
+        "width:" + w + "%;background:" + (up ? T.diverging.high : T.diverging.low) +
+        '"></i></span>' +
+      '<span class="pp-v ' + (up ? "up" : "dn") + '">' + (up ? "+" : "−") +
+        f2(Math.abs(r.effect)) + "</span></div>";
   }).join("");
+
+  host.innerHTML = legend + axis + bars;
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
