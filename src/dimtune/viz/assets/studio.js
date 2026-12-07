@@ -76,8 +76,7 @@ const st = {
   view: "main",         // which figure is on screen: main | core
   featName: null,       // 변수 분포에서 보고 있는 변수
   profSort: "abs",      // 군집 성격 정렬: abs | high | low | name | cluster
-  interpOpen: true,     // 한 줄 정리 카드를 띄워 둘지
-  corrBig: false,       // 변수 간 관계를 크게 볼지
+  overlay: null,        // 열려 있는 오버레이: compare | corr | interp | detail
   candSort: null,       // 후보 표 정렬 열
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
@@ -229,27 +228,17 @@ async function boot() {
   $("plot-main").addEventListener("dimtune:cluster", (e) => showClusterCard(e.detail));
 
   /* D: 결과 해석 (LLM 자리) */
-  $("interp-run").addEventListener("click", runInterpret);
-
   /* 데이터 패널 */
   $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
   $("prof-sort").addEventListener("change", (e) => { st.profSort = e.target.value; renderProfile(); });
-  $("corr-size").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-size]");
-    if (!b) return;
-    st.corrBig = b.dataset.size === "big";
-    renderCorr();
-  });
-  $("interp-close").addEventListener("click", () => { st.interpOpen = false; renderInterp(); });
-  $("interp-toggle").addEventListener("click", () => {
-    st.interpOpen = !st.interpOpen;
-    renderInterp();
-  });
+  $("corr-big").addEventListener("click", showCorrOverlay);
+  $("interp-open").addEventListener("click", showInterpOverlay);
   $("cmp-open").addEventListener("click", showCompareOverlay);
 
   /* overlay */
-  $("overlay-close").addEventListener("click", () => { $("overlay").hidden = true; });
-  $("overlay").addEventListener("click", (e) => { if (e.target === $("overlay")) $("overlay").hidden = true; });
+  const closeOverlay = () => { $("overlay").hidden = true; st.overlay = null; };
+  $("overlay-close").addEventListener("click", closeOverlay);
+  $("overlay").addEventListener("click", (e) => { if (e.target === $("overlay")) closeOverlay(); });
   $("overlay-body").addEventListener("dimtune:select", (e) => showOverlay(e.detail));
 
   updateHints();
@@ -847,29 +836,44 @@ function interpFacts() {
 async function runInterpret() {
   if (!st.detail || !findCand(st.showing)) return;
   const key = st.showing;
-  $("interp").innerHTML = '<p class="hint">해석 만드는 중…</p>';
+  const el = $("interp");
+  if (el) el.innerHTML = '<p class="hint">해석 만드는 중…</p>';
   try {
     const r = await api("/api/interpret", { facts: interpFacts() });
     if (st.showing !== key) return;
     st.interp = { key: key, r: r };
     renderInterp();
   } catch (e) {
-    $("interp").innerHTML = '<p class="hint">' + esc(e.message) + "</p>";
+    if ($("interp")) $("interp").innerHTML = '<p class="hint">' + esc(e.message) + "</p>";
   }
 }
 
+/** 한 줄 정리 — 그림을 가리지 않도록 '담은 설정 비교'와 같은 오버레이로. */
+function showInterpOverlay() {
+  if (!st.detail) return;
+  const cur = findCand(st.showing) || {};
+  st.overlay = "interp";
+  $("overlay-title").textContent = "한 줄 정리";
+  $("overlay-sub").textContent =
+    (cur.method || "").toUpperCase() + " · " + PT(cur.params || {});
+  $("overlay").hidden = false;
+  $("overlay-body").innerHTML =
+    '<section><div class="interp-act">' +
+      '<button class="secondary" id="interp-run">해석 만들기</button>' +
+      '<span class="hint" style="margin:0">계산된 값만 근거로 문장을 만듭니다</span>' +
+    '</div><div id="interp"></div></section>';
+  $("overlay-body").scrollTop = 0;
+  $("interp-run").addEventListener("click", runInterpret);
+  renderInterp();
+}
+
 function renderInterp() {
+  $("interp-open").disabled = !st.detail;
   const el = $("interp");
-  const pop = $("interp-pop");
-  const on = !!st.detail && st.interpOpen;
-  pop.hidden = !on;
-  if (on) makeDraggable(pop, pop.querySelector("header"));
-  $("interp-toggle").setAttribute("aria-pressed", String(on));
-  $("interp-toggle").disabled = !st.detail;
-  $("interp-run").disabled = !st.detail;
-  if (!on) return;
+  if (!el) return;                       /* 오버레이가 닫혀 있으면 그릴 곳이 없다 */
   if (!st.interp || st.interp.key !== st.showing) {
-    el.innerHTML = '<p class="hint">지금 보는 그림(' + esc((findCand(st.showing) || {}).method || "").toUpperCase() +
+    el.innerHTML = '<p class="hint">지금 보는 그림(' +
+      esc((findCand(st.showing) || {}).method || "").toUpperCase() +
       ")을 <b>해석 만들기</b>로 문장 정리</p>";
     return;
   }
@@ -1259,15 +1263,27 @@ function renderHist() {
 }
 
 /* ---- 변수 간 관계: 가장 센 쌍 목록 또는 히트맵, 둘 다 이 칸 안에서 ----- */
+/** 상관 히트맵을 크게 — '담은 설정 비교'와 같은 오버레이. */
+function showCorrOverlay() {
+  const R = (profileSource() || {}).relations;
+  if (!R || !R.m.length) return;
+  st.overlay = "corr";
+  $("overlay-title").textContent = "변수 간 상관";
+  $("overlay-sub").textContent = "빨강 = 같이 커짐 · 파랑 = 반대로 움직임 · 변수 " +
+    Math.min(20, R.names.length) + "개";
+  $("overlay").hidden = false;
+  $("overlay-body").innerHTML = '<div class="corrwrap" id="corr-overlay"></div>';
+  renderCorrGrid($("corr-overlay"), R, true);
+  $("overlay-body").scrollTop = 0;
+}
+
 function renderCorr() {
   const host = $("dcorr");
   const src = profileSource();
   const R = src && src.relations;
   const grid = $("corrgrid");
   if (!R || !R.pairs.length) { host.innerHTML = ""; grid.innerHTML = ""; return; }
-  $("corr-size").querySelectorAll("[data-size]").forEach((b) =>
-    b.setAttribute("aria-pressed", String((b.dataset.size === "big") === st.corrBig)));
-  renderCorrGrid(grid, R);
+  renderCorrGrid(grid, R, false);
 
   host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
     const w = Math.abs(pr.r);
@@ -1280,22 +1296,20 @@ function renderCorr() {
   }).join("") + "</tbody></table>";
 }
 
-/** 히트맵 — 기본은 칸에 맞추고, '크게'는 칸을 키워 스크롤로 본다. */
-function renderCorrGrid(host, R) {
-  const big = st.corrBig;
-  host.classList.toggle("big", big);
-  const N = Math.min(big ? 16 : 10, R.names.length);
+/** 히트맵. `big`이면 오버레이용으로 크게 그린다. */
+function renderCorrGrid(host, R, big) {
+  const N = Math.min(big ? 20 : 10, R.names.length);
   const names = R.names.slice(0, N);
   const longest = Math.max(...names.map((x) => x.length));
-  const lab = big ? Math.max(90, 6.4 * longest + 10) : Math.min(150, Math.max(60, 5.2 * longest + 8));
-  const cell = big ? 30 : 20;
+  const lab = big ? Math.max(110, 8 * longest + 12) : Math.min(150, Math.max(60, 5.2 * longest + 8));
+  const cell = big ? 34 : 20;
   const W = lab + N * cell + 2, H = lab + N * cell + 2;
   const col = (v) => {
     const u = Math.min(1, Math.abs(v));
     return v >= 0 ? "rgba(227,73,72," + (0.07 + 0.83 * u).toFixed(2) + ")"
                   : "rgba(42,120,214," + (0.07 + 0.83 * u).toFixed(2) + ")";
   };
-  const fs = big ? 11 : 9;
+  const fs = big ? 12.5 : 9;
   let g = '<svg class="chgrid" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="변수 간 상관"' +
     (big ? ' width="' + W + '" height="' + H + '"' : "") + ">";
   names.forEach((nm, i) => {
@@ -1312,8 +1326,8 @@ function renderCorrGrid(host, R) {
         '" height="' + (cell - 1) + '" fill="' + col(v) + '"><title>' +
         esc(names[i] + " ~ " + names[j]) + ": " + v + "</title></rect>";
       if (big && i !== j) {
-        g += '<text x="' + (lab + j * cell + cell / 2) + '" y="' + (lab + i * cell + cell / 2 + 3.5) +
-          '" font-size="9" text-anchor="middle" fill="' +
+        g += '<text x="' + (lab + j * cell + cell / 2) + '" y="' + (lab + i * cell + cell / 2 + 4) +
+          '" font-size="11" text-anchor="middle" fill="' +
           (Math.abs(v) > 0.6 ? "#fff" : "var(--text-secondary)") + '">' +
           (v >= 0 ? "" : "−") + f2(Math.abs(v)).replace("0.", ".") + "</text>";
       }

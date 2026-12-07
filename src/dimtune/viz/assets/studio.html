@@ -104,7 +104,7 @@
         </span>
         <span class="tsep"></span>
         <span class="controls">
-          <button class="seg" id="interp-toggle" aria-pressed="true">한 줄 정리</button>
+          <button class="seg" id="interp-open" disabled>한 줄 정리</button>
         </span>
         <label class="ph-opt" id="corecut-wrap" hidden>주변부 기준
           <input type="range" id="core-cut" min="0" max="1" step="0.01" value="0.5">
@@ -124,14 +124,6 @@
           <div class="ccard-pop" id="ccard" hidden></div>
           <div class="selbar" id="selbar" hidden></div>
 
-          <aside class="interp-pop" id="interp-pop" hidden>
-            <header>
-              <b>한 줄 정리</b>
-              <button class="link" id="interp-run" disabled>만들기</button>
-              <button class="ip-x" id="interp-close" title="닫기">✕</button>
-            </header>
-            <div id="interp"></div>
-          </aside>
         </div>
 
         <p class="figcap" id="fig-cap"></p>
@@ -181,10 +173,7 @@
       <div id="traj" hidden></div>
 
       <h3 class="sh" id="sh-grid" hidden>변수 간 관계
-        <span class="controls" id="corr-size" role="group" aria-label="크기">
-          <button class="seg" data-size="fit" aria-pressed="true">맞춤</button>
-          <button class="seg" data-size="big" aria-pressed="false">크게</button>
-        </span></h3>
+        <button class="link ph-act" id="corr-big">크게 보기</button></h3>
       <div id="corrgrid"></div>
     </section>
   </aside>

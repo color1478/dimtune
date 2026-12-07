@@ -780,38 +780,18 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 /* 상관 히트맵 — 폭이 넉넉한 후보 열 하단에서 이름까지 다 보이게 */
 #corrgrid { flex: 0 0 auto; }
 .chgrid { display: block; width: 100%; max-height: 320px; }
-#corrgrid.big { flex: 1 1 auto; min-height: 0; overflow: auto; }
-#corrgrid.big .chgrid { width: auto; max-width: none; max-height: none; }
-#corr-size { display: inline-flex; gap: 4px; margin-left: auto; }
-#corr-size .seg { font-size: 10.5px; padding: 1px 7px; }
+.corrwrap .chgrid { max-height: none; width: auto; }
 .chnote {
   display: flex; align-items: center; gap: 10px; margin-top: 5px;
   font-size: 11px; color: var(--text-secondary);
 }
 .chnote i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
 
-/* ---- 한 줄 정리: 그림의 빈 모서리에 떠 있는 카드 -------------------- */
-.interp-pop {
-  position: absolute; top: 6px; right: 6px; z-index: 8; width: 226px;
-  max-height: 54%; display: flex; flex-direction: column;
-  background: rgba(255,255,255,.96); border: 1px solid var(--axis); border-radius: 9px;
-  box-shadow: 0 6px 20px rgba(11,11,11,.10);
-}
-.interp-pop[hidden] { display: none; }
-.interp-pop > header {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
-  padding: 7px 10px 6px; border-bottom: 1px solid var(--gridline);
-  cursor: move; user-select: none;
-}
-.interp-pop > header b { font-size: 12px; }
-.interp-pop > header .link { margin-left: auto; }
-.interp-pop .ip-x {
-  border: 0; background: none; cursor: pointer; padding: 0 0 0 2px;
-  font-size: 12px; color: var(--text-muted); line-height: 1;
-}
-.interp-pop .ip-x:hover { color: var(--text-primary); }
-#interp { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 9px 8px; font-size: 11px; }
+/* ---- 한 줄 정리 (오버레이 안) ---------------------------------------- */
+#interp { padding: 0; }
 #interp > .hint { margin: 0; }
+.interp-act { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+
 .candcol .sh { flex: 0 0 auto; }
 #interp > .hint { margin: 2px 0 4px; }
 .interp-lines { margin: 2px 0 0; padding-left: 14px; font-size: 11px; line-height: 1.5; color: var(--text-primary, #222); }
