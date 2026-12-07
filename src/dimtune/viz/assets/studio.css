@@ -1,4 +1,4 @@
-/* DimTune 스튜디오 — 앱 셸(상단 바 + 좌/중앙/우 3열).
+/* DimTune 스튜디오 — 앱 셸(상단 바 + 설정 / 그림 / 데이터 / 후보 4열).
    오버레이 안쪽 패널은 viz.css가 담당한다. */
 
 html, body { height: 100%; overflow: hidden; }
@@ -8,9 +8,9 @@ html, body { height: 100%; overflow: hidden; }
   --rail-line: #dcdad3;
   font-variant-numeric: tabular-nums;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 356px;
+  grid-template-columns: 280px minmax(0, 1fr) 304px 396px;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "top top top" "left center right";
+  grid-template-areas: "top top top top" "left center right cand";
   height: 100vh;
   background: var(--page);
 }
@@ -46,6 +46,7 @@ html, body { height: 100%; overflow: hidden; }
 .leftcol   { grid-area: left;   border-right: 1px solid var(--border); background: var(--surface-1); }
 .centercol { grid-area: center; display: flex; flex-direction: column; }
 .rightcol  { grid-area: right;  border-left: 1px solid var(--border); background: var(--surface-1); }
+.candcol   { grid-area: cand;   border-left: 1px solid var(--border); background: var(--surface-1); }
 
 .panel { padding: 10px 16px 12px; }
 .leftcol .panel + .panel { border-top: 1px solid var(--axis); }
@@ -76,11 +77,15 @@ html, body { height: 100%; overflow: hidden; }
 
 .sh {
   display: flex; align-items: center; gap: 7px;
-  font-size: 13px; font-weight: 650; margin: 20px 0 8px;
-  padding-top: 14px; border-top: 1px solid var(--gridline);
+  font-size: 13px; font-weight: 650; margin: 11px 0 5px;
+  padding-top: 8px; border-top: 1px solid var(--gridline);
 }
 .sh:first-of-type { border-top: 0; padding-top: 0; }
-.sh-sel { margin-left: auto; width: auto !important; font-size: 12px !important; padding: 3px 6px !important; }
+.sh-sel {
+  margin-left: auto; width: auto !important; max-width: 62%;
+  font-size: 12px !important; padding: 3px 6px !important;
+}
+.sh { white-space: nowrap; }
 
 /* ---- 모델 입력 ---- */
 .step { padding: 6px 0; border-top: 1px solid var(--gridline); }
@@ -190,7 +195,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 /* 리포트용 설명문은 스튜디오에선 생략한다. */
 #panelB [data-slot=note] { display: none; }
 .figcap {
-  font-size: 11.5px; line-height: 1.4; color: var(--text-muted);
+  font-size: 12px; line-height: 1.4; color: var(--text-secondary);
   margin: 8px 0 0; padding-top: 7px; border-top: 1px solid var(--gridline);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -209,24 +214,27 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   background: var(--surface-1); color: #e34948;
 }
 
-.strip { margin-top: 10px; flex: 0 0 auto; }
-.strip-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-.strip-title { font-size: 12.5px; font-weight: 640; }
-.b-legend { display: inline-flex; gap: 12px; margin-left: auto; font-size: 11.5px; color: var(--text-secondary); align-items: center; }
-.b-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-.b-legend .frame { display: inline-block; width: 10px; height: 10px; border: 2px solid #e34948; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 
 /* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
-.ctwrap { overflow: auto; max-height: 188px; }
+.candcol { display: flex; flex-direction: column; overflow: hidden; }
+.candcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ctwrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .ctable {
-  width: 100%; border-collapse: collapse; font-size: 11.5px;
-  font-variant-numeric: tabular-nums; table-layout: auto;
+  width: 100%; border-collapse: collapse; font-size: 11px;
+  font-variant-numeric: tabular-nums; table-layout: fixed;
 }
+/* 가로 스크롤 없이 한 열 안에 들어가도록 폭을 고정한다 */
+.ctable col.c-m { width: 62px; }
+.ctable col.c-param { width: 30px; }
+.ctable col.c-score { width: 36px; }
+.ctable col.c-metric { width: 27px; }
+.ctable col.c-pin { width: 20px; }
 .ctable thead th {
   position: sticky; top: 0; z-index: 2;
   background: var(--surface-1); cursor: pointer; user-select: none;
-  font-size: 10.5px; font-weight: 650; color: var(--text-muted);
-  text-align: right; white-space: nowrap; padding: 4px 8px 5px;
+  font-size: 10px; font-weight: 650; color: var(--text-secondary);
+  text-align: right; white-space: nowrap; padding: 4px 4px 5px;
+  overflow: hidden; text-overflow: ellipsis;
   border-bottom: 1px solid var(--axis);
 }
 .ctable thead th:hover { color: var(--text-primary); }
@@ -242,17 +250,17 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .ctable tbody tr.pred td:first-child { box-shadow: inset 3px 0 0 #e34948; }
 .ctable tbody tr:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
 
-.ctable td.ct-m, .ctable th.ct-m { padding: 0 10px 0 9px; font-weight: 650; white-space: nowrap; }
-.ctable td.ct-m .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
-.ctable .tbadge {
-  display: inline-block; margin-left: 5px; font-size: 8.5px; font-weight: 700;
-  line-height: 1.7; padding: 0 5px; border-radius: 999px; color: #fff;
+.ctable td.ct-m, .ctable th.ct-m {
+  padding: 0 4px 0 8px; font-weight: 650; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
-.ctable .tbadge.pred { background: #e34948; }
-.ctable .tbadge.best { background: var(--text-primary); }
-
+.ctable td.ct-m .star { color: var(--text-primary); font-size: 10px; margin-right: 3px; }
+.ctable td.ct-m .rl {
+  color: #e34948; font-size: 9px; font-weight: 800; margin-right: 3px; letter-spacing: -.02em;
+}
+.ctable td.ct-m .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
 /* 숫자 칸: 왼쪽에서 차오르는 배경 + 그 위에 오른쪽 정렬된 값 */
-.ctable td.fill { position: relative; text-align: right; padding: 0 8px; min-width: 46px; }
+.ctable td.fill { position: relative; text-align: right; padding: 0 4px; overflow: hidden; }
 .ctable td.fill > i {
   position: absolute; left: 0; top: 2px; bottom: 2px;
   display: block; border-radius: 0 2px 2px 0;
@@ -263,10 +271,10 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .ctable td.fill.param > span { color: var(--text-secondary); }
 .ctable td.fill.time > span { color: var(--text-muted); font-size: 10.5px; }
 
-.ctable td.ct-pin, .ctable th.ct-pin { width: 28px; padding: 0 4px; text-align: center; }
+.ctable td.ct-pin, .ctable th.ct-pin { padding: 0 2px; text-align: center; }
 .ctable .pin {
-  font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; line-height: 1.5;
-  padding: 0 5px; border-radius: 5px;
+  font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; line-height: 1.4;
+  padding: 0 3px; border-radius: 4px;
   border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-secondary);
 }
 .ctable .pin:hover { color: var(--text-primary); border-color: var(--text-primary); }
@@ -350,7 +358,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   background: var(--gridline); overflow: hidden;
 }
 .dtable .nb > i { display: block; height: 100%; }
-.dtnote { font-size: 9.5px; color: var(--text-muted); margin: 5px 0 0; text-align: right; }
+.dtnote { display: none; }
 
 /* ---- 설정 매트릭스 ---- */
 .d2wrap { overflow-x: auto; }
@@ -397,8 +405,8 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 /* Narrow screens: stack the shell instead of squeezing the board. */
 @media (max-width: 1180px) {
   html, body { overflow: auto; }
-  .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto;
-         grid-template-areas: "top" "left" "center" "right"; height: auto; }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto auto;
+         grid-template-areas: "top" "left" "center" "cand" "right"; height: auto; }
   .col { overflow: visible; border: 0 !important; border-bottom: 1px solid var(--border) !important; }
   #panelB .plot canvas.scatter { height: 440px; }
 }
@@ -419,6 +427,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .topbar    { background: #fff; }
 .leftcol   { background: var(--rail); border-right: 1px solid var(--rail-line); }
 .rightcol  { background: var(--rail); border-left: 1px solid var(--rail-line); }
+.candcol   { background: var(--rail); border-left: 1px solid var(--rail-line); }
 .centercol { background: #fff; }
 .leftcol .panel + .panel { border-top: 1px solid var(--rail-line); }
 
@@ -442,8 +451,11 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .figcap { flex: 0 0 auto; }
 
 /* 우열: 결과 상세가 남는 높이를 가져가고, 아래 두 섹션은 바닥에 붙는다 */
-.rightcol { display: flex; flex-direction: column; }
-.rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rightcol { display: flex; flex-direction: column; overflow: hidden; }
+.rightcol .panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* 네 칸이 한 화면에 들어가야 한다 — 남는 높이는 군집 성격이 먹고,
+   길어질 수 있는 해석만 자기 안에서 스크롤한다. */
+#dprofile, #dhist, #dcorr { flex: 0 0 auto; }
 /* 비어 있을 때도 "담는 자리"로 읽히게 점선 트레이로 둔다. */
 #d1 {
   flex: 1 1 auto; min-height: 148px; overflow: auto;
@@ -457,7 +469,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .dtable { background: transparent; }
 
 /* 구역 라벨은 작게, 수치는 고정폭으로 */
-.sh { font-size: 11.5px; letter-spacing: .01em; }
+.sh { font-size: 12.5px; color: var(--text-primary); letter-spacing: .01em; }
 
 
 /* ---- 결과 그림 위의 선택 · 군집 카드 · 설명 한 줄 · 파라미터 조절 ---- */
@@ -493,46 +505,51 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
   padding: 3px 10px; border-radius: 6px; border: 1px solid var(--series-1);
   background: var(--surface-1); color: var(--series-1);
 }
-/* ---- 그림 아래 요약: 줄글 대신 눈금 ---- */
-.explain { flex: 0 0 auto; margin: 7px 0 0; font-size: 11.5px; color: var(--text-secondary); }
-.explain b { color: var(--text-primary); font-weight: 650; }
-.xrow { display: flex; align-items: center; gap: 9px; margin-top: 4px; }
-.xlab { flex: 0 0 62px; font-size: 11px; color: var(--text-muted); text-align: right; }
-.xval { flex: 0 0 auto; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.xnote { font-size: 11px; color: #c0392b; }
+/* ---- 그림 아래 설명 — 남는 높이를 받아 크게 ---- */
+.explain {
+  flex: 1 1 auto; min-height: 92px; margin: 10px 0 0; padding-top: 10px;
+  border-top: 1px solid var(--gridline);
+  display: flex; flex-direction: column; justify-content: space-evenly;
+  font-size: 13px; color: var(--text-primary);
+}
+.explain b { color: var(--text-primary); font-weight: 700; }
+.xrow { display: flex; align-items: center; gap: 12px; }
+.xlab {
+  flex: 0 0 44px; font-size: 12.5px; font-weight: 650;
+  color: var(--text-secondary); text-align: right;
+}
+.xval { flex: 0 0 auto; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xnote { font-size: 12.5px; font-weight: 600; color: #c0392b; }
 
 /* 가중치 누적 막대 — 칸이 넓으면 이름이 막대 안에 들어간다 */
-.xbar { flex: 1 1 auto; display: flex; height: 15px; border-radius: 4px; overflow: hidden; min-width: 0; }
+.xbar { flex: 1 1 auto; display: flex; height: 24px; border-radius: 5px; overflow: hidden; min-width: 0; }
 .xbar > i {
   display: flex; align-items: center; justify-content: center; min-width: 0;
-  font-style: normal; font-size: 9.5px; font-weight: 650; color: #fff;
+  font-style: normal; font-size: 12px; font-weight: 650; color: #fff;
 }
-.xbar > i > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
-.xkey {
-  display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 3px 0 0 71px;
-  font-size: 10.5px; color: var(--text-muted);
-}
-.xkey i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
-.xkey b { color: var(--text-secondary); font-weight: 650; }
+.xbar > i > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
 
 /* 후보 점수 축 — 모든 후보를 눈금으로, 현재 설정을 굵게 */
-.xscale { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.xscale .xs-lo, .xscale .xs-hi { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.xscale { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.xscale .xs-lo, .xscale .xs-hi {
+  font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+}
 .xs-track {
-  position: relative; flex: 1 1 auto; height: 14px; min-width: 0;
-  background: linear-gradient(var(--gridline), var(--gridline)) left center / 100% 2px no-repeat;
+  position: relative; flex: 1 1 auto; height: 24px; min-width: 0;
+  background: linear-gradient(var(--gridline), var(--gridline)) left center / 100% 3px no-repeat;
 }
 .xs-track .tk {
-  position: absolute; top: 3px; width: 2px; height: 8px; margin-left: -1px;
+  position: absolute; top: 7px; width: 2px; height: 10px; margin-left: -1px;
   background: var(--axis); border-radius: 1px;
 }
-.xs-track .tk.pred { background: #e34948; height: 11px; top: 1.5px; }
+.xs-track .tk.pred { background: #e34948; height: 16px; top: 4px; width: 3px; }
 .xs-track .tk.now {
-  background: var(--text-primary); width: 3px; height: 14px; top: 0; margin-left: -1.5px;
+  background: var(--text-primary); width: 4px; height: 24px; top: 0;
+  margin-left: -2px; border-radius: 2px;
 }
 
 /* 신뢰 미터 */
-.xmeter { flex: 1 1 auto; height: 7px; border-radius: 4px; background: var(--gridline); overflow: hidden; min-width: 0; }
+.xmeter { flex: 1 1 auto; height: 14px; border-radius: 4px; background: var(--gridline); overflow: hidden; min-width: 0; }
 .xmeter > i { display: block; height: 100%; background: var(--series-1); }
 .xmeter.warn > i { background: #e34948; }
 .parambar {
@@ -557,30 +574,34 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .parambar .mchip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
 /* ---- 덩어리별 성격 --------------------------------------------------- */
-.cprow { padding: 6px 0; border-top: 1px solid var(--gridline); }
+.cprow { padding: 4px 0; border-top: 1px solid var(--gridline); }
 .cprow:first-child { border-top: 0; padding-top: 0; }
-.cp-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cp-head { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 2px; }
 .cp-head .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
-.cp-head .cp-n { margin-left: auto; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.cp-head .cp-sub { font-size: 10.5px; color: var(--text-secondary); font-weight: 400; }
+.cp-head .cp-n { margin-left: auto; font-size: 11.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cp-head .cp-sub { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
 .cp-head .cp-sub b { color: var(--text-primary); font-weight: 650; }
 
-/* 변수별 치우침 — 가운데가 전체 평균, 좌우 길이가 크기 */
+/* 변수별 치우침 — 화살표와 단어가 방향을, 막대 길이가 크기를 말한다 */
 .pfrow {
-  display: grid; grid-template-columns: minmax(0, 1fr) 104px 34px;
-  align-items: center; gap: 6px; margin-top: 2px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 42px 72px;
+  align-items: center; gap: 7px; margin-top: 2px;
 }
-.pf-n { font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-bar { position: relative; height: 8px; }
-.pf-bar u { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--axis); }
-.pf-bar i { position: absolute; top: 1px; height: 6px; border-radius: 2px; }
-.pf-v { font-size: 10px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pf-n {
+  font-size: 11.5px; color: var(--text-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pf-d { font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+.pf-d.up { color: #c0392b; }
+.pf-d.dn { color: #27568f; }
+.pf-bar { height: 9px; border-radius: 3px; background: var(--gridline); overflow: hidden; }
+.pf-bar i { display: block; height: 100%; border-radius: 3px; }
 
 /* ---- 변수 분포 ------------------------------------------------------- */
-#dhist svg { display: block; width: 100%; height: 92px; }
+#dhist svg { display: block; width: 100%; height: 84px; }
 .hlegend {
-  display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px;
-  font-size: 10.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+  display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px;
+  font-size: 11.5px; color: var(--text-primary); font-variant-numeric: tabular-nums;
 }
 .hlegend .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; }
 
@@ -588,12 +609,13 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .crtable { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .crtable td { padding: 3px 0; vertical-align: middle; white-space: normal; border: 0; }
 .crtable .cr-n {
-  font-size: 10.5px; color: var(--text-secondary); line-height: 1.3;
+  font-size: 11.5px; color: var(--text-primary); line-height: 1.3;
   overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .crtable .cr-n .cr-t { color: var(--text-muted); }
 .crtable td.num { width: 62px; text-align: right; padding-left: 8px; }
-.crtable .nv { display: block; font-size: 10px; font-weight: 600; color: var(--text-primary); }
+.crtable .nv { display: block; font-size: 11.5px; font-weight: 650; color: var(--text-primary); }
 .crtable .nb {
   display: block; height: 4px; margin-top: 2px; border-radius: 2px;
   background: var(--gridline); overflow: hidden;
@@ -602,7 +624,7 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 .corrwrap { overflow: auto; }
 
 /* ---- 결과 해석 ------------------------------------------------------- */
-#interp { flex: 0 0 auto; margin-bottom: 6px; max-height: 22vh; overflow-y: auto; }
+#interp { flex: 1 1 auto; min-height: 40px; margin-bottom: 4px; overflow-y: auto; }
 #interp > .hint { margin: 2px 0 4px; }
 .interp-lines { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.55; color: var(--text-primary, #222); }
 .interp-lines li + li { margin-top: 3px; }

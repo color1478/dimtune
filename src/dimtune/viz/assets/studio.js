@@ -541,7 +541,6 @@ function renderCenter() {
   renderRecbar();
   renderStrip();
   renderTraj();
-  renderLegend();
   renderCmpButton();
 }
 
@@ -582,11 +581,8 @@ function renderExplain() {
   })).filter((x) => x.w > 0.001).sort((a, b) => b.w - a.w);
   const wbar = '<div class="xbar">' + segs.map((x) =>
     '<i style="width:' + (100 * x.w).toFixed(1) + "%;background:" + x.color + '" title="' +
-    esc(x.label) + " " + pct(x.w) + '"><span>' + esc(x.label) + "</span></i>").join("") + "</div>";
-  const wkey = '<div class="xkey">' + segs.map((x) =>
-    '<span><i style="background:' + x.color + '"></i>' + esc(x.label) +
-    ' <b>' + pct(x.w) + "</b></span>").join("") + "</div>";
-
+    esc(x.label) + " " + pct(x.w) + '"><span>' + esc(x.label) + " " + pct(x.w) +
+    "</span></i>").join("") + "</div>";
   /* --- 2줄: 후보 사이에서의 위치. 점수 축 위에 모든 후보를 눈금으로 깔고 현재를 강조. */
   const rs = st.pool.map((c) => c.reward);
   let lo = Math.min(...rs), hi = Math.max(...rs);
@@ -610,19 +606,17 @@ function renderExplain() {
   const lost = q.low_reliability_share;
   const warn = lost != null && lost > 0.25;
   const trust = lost == null ? "" :
-    '<div class="xrow"><span class="xlab">믿어도 되나</span>' +
+    '<div class="xrow"><span class="xlab">왜곡</span>' +
     '<span class="xmeter' + (warn ? " warn" : "") + '"><i style="width:' +
     (100 * Math.min(1, lost)).toFixed(1) + '%"></i></span>' +
-    '<span class="xval">이웃 잃은 점 ' + pct(lost) + "</span>" +
-    (warn ? '<span class="xnote">덩어리 사이 거리는 해석 주의</span>' : "") + "</div>";
+    '<span class="xval"><b>' + pct(lost) + "</b></span>" +
+    (warn ? '<span class="xnote">거리 해석 주의</span>' : "") + "</div>";
 
   el.innerHTML =
-    '<div class="xrow"><span class="xlab">' +
-      (uniform ? "같은 비중" : "크게 본 것") + "</span>" + wbar + "</div>" +
-    wkey +
-    '<div class="xrow"><span class="xlab">이 설정</span>' + scale +
-      '<span class="xval"><b>R ' + f3(cur.reward) + "</b> · " + st.pool.length + "개 중 " +
-      rank + "등" + (rec && keyOf(rec) === st.showing ? " · 추천" : "") + "</span></div>" +
+    '<div class="xrow"><span class="xlab">기준</span>' + wbar + "</div>" +
+    '<div class="xrow"><span class="xlab">점수</span>' + scale +
+      '<span class="xval"><b>' + f3(cur.reward) + "</b> · " + rank + "/" + st.pool.length +
+      (rec && keyOf(rec) === st.showing ? " · 추천" : "") + "</span></div>" +
     trust;
 }
 
@@ -824,19 +818,20 @@ function paramColumns() {
 
 function candColumns() {
   const T = st.catalog.tokens;
+  const SHORT_PARAM = { perplexity: "perp", early_exaggeration: "exag",
+                        n_neighbors: "이웃", min_dist: "간격" };
   const cols = paramColumns().map((k) => ({
-    key: k, label: k, kind: "param",
+    key: k, label: SHORT_PARAM[k] || k, full: k, kind: "param",
     get: (c) => (k in c.params ? c.params[k] : null),
     fmt: (v) => String(v),
   }));
+  const f3s = (v) => f3(v).replace(/^0\./, ".");
   cols.push({ key: "reward", label: "R", full: "의도 가중 보상", kind: "score",
-              get: (c) => c.reward, fmt: f3 });
+              get: (c) => c.reward, fmt: f3s });
   st.catalog.metrics.forEach((m) => cols.push({
     key: m, label: SHORT_METRIC[m] || m, full: T.metric_labels[m], kind: "metric",
-    get: (c) => c.metrics[m], fmt: f3,
+    get: (c) => c.metrics[m], fmt: f3s,
   }));
-  cols.push({ key: "elapsed_sec", label: "초", full: "계산 시간(초)", kind: "time",
-              get: (c) => c.elapsed_sec, fmt: f2 });
   return cols;
 }
 
@@ -866,6 +861,8 @@ function renderStrip() {
 
   const b = bestCand(), bk = b && keyOf(b);
   const arrow = (k) => (k === sortKey ? (dir < 0 ? " ▾" : " ▴") : "");
+  const group = '<colgroup><col class="c-m">' +
+    cols.map((cl) => '<col class="c-' + cl.kind + '">').join("") + '<col class="c-pin"></colgroup>';
   const head = "<tr><th class=\"ct-m\">기법</th>" +
     cols.map((cl) => '<th class="ct-' + cl.kind + '" data-sort="' + esc(cl.key) + '" title="' +
       esc(cl.full || cl.label) + ' — 눌러서 정렬">' + esc(cl.label) + arrow(cl.key) + "</th>").join("") +
@@ -888,16 +885,17 @@ function renderStrip() {
     }).join("");
     const pinned = st.sel.includes(k);
     return '<tr class="' + cls + '" data-k="' + esc(k) + '" tabindex="0">' +
-      '<td class="ct-m"><span class="dot" style="background:' + mc + '"></span>' +
-      esc(c.method.toUpperCase()) +
-      (k === st.pred ? '<span class="tbadge pred">RL</span>' : "") +
-      (k === bk ? '<span class="tbadge best">최대</span>' : "") + "</td>" +
+      '<td class="ct-m" title="' + esc(c.method.toUpperCase() + " " + PT(c.params)) + '">' +
+      '<span class="dot" style="background:' + mc + '"></span>' +
+      (k === bk ? '<b class="star" title="점수 최대">★</b>' : "") +
+      (k === st.pred ? '<b class="rl" title="RL 예측">RL</b>' : "") +
+      esc(c.method.toUpperCase()) + "</td>" +
       cells +
       '<td class="ct-pin"><button class="pin' + (pinned ? " on" : "") +
-      '" type="button" title="설정 비교에 담기">' + (pinned ? "담김" : "＋") + "</button></td></tr>";
+      '" type="button" title="설정 비교에 담기">' + (pinned ? "✓" : "+") + "</button></td></tr>";
   }).join("");
 
-  host.innerHTML = '<div class="ctwrap"><table class="ctable"><thead>' + head +
+  host.innerHTML = '<div class="ctwrap"><table class="ctable">' + group + "<thead>" + head +
     "</thead><tbody>" + body + "</tbody></table></div>";
 
   renderCmpButton();
@@ -943,19 +941,13 @@ function renderTraj() {
   });
 }
 
-/** 담은 설정 개수를 스트립 머리에 — 비교 오버레이로 들어가는 입구. */
+/** 담은 설정 개수 — 비교 오버레이로 들어가는 입구. */
 function renderCmpButton() {
   const b = $("cmp-open");
   b.hidden = !st.pool.length;
   b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";
 }
 
-function renderLegend() {
-  const bits = Object.keys(st.catalog.search_space).map((m) =>
-    '<span><i class="dot" style="background:' + methodColor(m) + '"></i>' + m.toUpperCase() + "</span>");
-  if (st.pred) bits.push('<span><i class="frame"></i>RL 예측</span>');
-  $("b-legend").innerHTML = bits.join("");
-}
 
 /** 고정 크기 캔버스에 그리는 작은 산점도. */
 function drawThumb(cv, thumb, colors) {
@@ -1014,15 +1006,14 @@ function renderProfile() {
   const maxEff = Math.max(0.5, ...cl.flatMap((c) => c.top_features.map((f) => Math.abs(f.effect))));
 
   host.innerHTML = cl.map((c) => {
-    const rows = c.top_features.slice(0, 4).map((f) => {
-      const w = (50 * Math.abs(f.effect) / maxEff).toFixed(1);
+    const rows = c.top_features.slice(0, 3).map((f) => {
+      const w = (100 * Math.abs(f.effect) / maxEff).toFixed(1);
       const up = f.effect >= 0;
       return '<div class="pfrow"><span class="pf-n" title="' + esc(f.name) + '">' + esc(f.name) +
         "</span>" +
-        '<span class="pf-bar"><u></u><i style="' + (up ? "left:50%;" : "right:50%;") +
-        "width:" + w + "%;background:" + (up ? T.diverging.high : T.diverging.low) +
-        '"></i></span>' +
-        '<span class="pf-v">' + (up ? "+" : "−") + f2(Math.abs(f.effect)) + "</span></div>";
+        '<span class="pf-d ' + (up ? "up" : "dn") + '">' + (up ? "↑ 높음" : "↓ 낮음") + "</span>" +
+        '<span class="pf-bar"><i style="width:' + w + "%;background:" +
+        (up ? T.diverging.high : T.diverging.low) + '"></i></span></div>';
     }).join("");
     const lab = c.purity != null
       ? "주로 <b>" + esc(String(c.dominant_label)) + "</b> " + pct(c.purity)
@@ -1032,7 +1023,7 @@ function renderProfile() {
       "<b>C" + c.id + "</b><span class=\"cp-sub\">" + lab + "</span>" +
       '<span class="cp-n">' + c.size.toLocaleString() + "개 · " + pct(c.share) + "</span></div>" +
       rows + "</div>";
-  }).join("") + '<p class="dtnote">왼쪽 = 전체 평균보다 낮음 · 오른쪽 = 높음 (σ)</p>';
+  }).join("");
 }
 
 /* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
@@ -1093,8 +1084,7 @@ function renderHist() {
   const means = f.cluster_means.map((mv, ci) =>
     '<span><i class="dot" style="background:' + color(F.clusters[ci]) + '"></i>C' +
     F.clusters[ci] + " " + f2(mv) + "</span>").join("");
-  host.innerHTML = svg + '<div class="hlegend">' + means + "</div>" +
-    '<p class="dtnote">점선 = 덩어리 평균 · 값은 표준화 기준</p>';
+  host.innerHTML = svg + '<div class="hlegend">' + means + "</div>";
 }
 
 /* ---- 변수 간 관계: 가장 센 쌍 + 히트맵 --------------------------------- */
@@ -1106,7 +1096,7 @@ function renderCorr() {
     host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
     return;
   }
-  host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 6).map((pr) => {
+  host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 4).map((pr) => {
     const w = Math.abs(pr.r);
     const col = pr.r >= 0 ? "var(--diverging-high)" : "var(--diverging-low)";
     return "<tr><td class=\"cr-n\" title=\"" + esc(pr.a + " ~ " + pr.b) + '">' +
@@ -1114,8 +1104,7 @@ function renderCorr() {
       '<td class="num"><span class="nv">' + (pr.r >= 0 ? "+" : "−") + f2(Math.abs(pr.r)) +
       '</span><span class="nb"><i style="width:' + (100 * w).toFixed(0) + "%;background:" +
       col + '"></i></span></td></tr>';
-  }).join("") + "</tbody></table>" +
-    '<p class="dtnote">+ 같이 커짐 · − 반대로 움직임</p>';
+  }).join("") + "</tbody></table>";
 }
 
 /** 담아 둔 설정끼리의 비교 — 표 · 공유 파라미터 · 값 분포. */
