@@ -75,12 +75,6 @@
           </div>
         </div>
 
-        <div class="advsec">
-          <div class="lbl">지표 가중치 직접 조절</div>
-          <div id="sliders"></div>
-          <button class="link" id="reset-w">문장에서 다시 계산</button>
-        </div>
-
         <div class="advsec" id="advE">
           <div class="lbl">설정 직접 추가</div>
           <label class="inline">기법 <select id="ex-method"></select></label>
@@ -115,7 +109,8 @@
       </div>
 
       <div class="empty" id="empty">
-        <p>데이터와 의도를 고르고 <b>분석 실행</b></p>
+        <p>데이터를 고르면 PCA 한 장을 먼저 보여줍니다.<br>
+          OpenML·CSV는 <b>보기</b>를 눌러 주세요.</p>
       </div>
 
       <div class="figbox" id="figbox" hidden>
@@ -160,6 +155,13 @@
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
       <div class="recbar" id="recbar" hidden></div>
+
+      <details class="wbox" id="w-details">
+        <summary>점수 기준 <span id="w-summary"></span></summary>
+        <div id="sliders"></div>
+        <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
+      </details>
+
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
     </section>

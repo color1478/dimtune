@@ -210,6 +210,20 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .figcap b { color: var(--text-primary); font-weight: 600; }
 
+/* 점수 기준 — 여기를 움직이면 R 열과 정렬이 그 자리에서 바뀐다. */
+.wbox {
+  flex: 0 0 auto; margin-bottom: 8px; padding: 6px 10px 2px;
+  border: 1px solid var(--gridline); border-radius: 7px; background: var(--surface-1);
+}
+.wbox > summary {
+  margin: 0; font-size: 12px; font-weight: 650; color: var(--text-primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.wbox > summary #w-summary { font-weight: 500; color: var(--text-secondary); }
+.wbox[open] { padding-bottom: 8px; }
+.wbox #sliders { margin-top: 6px; }
+.wbox .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
+
 /* 추천 바 — 후보 표 바로 위. 지금 보는 설정이 추천과 다를 때만 뜬다. */
 .recbar {
   flex: 0 0 auto; margin: 0 0 8px; padding: 7px 10px; border-radius: 7px;
@@ -552,6 +566,8 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .xval { flex: 0 0 auto; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .xnote { font-size: 12.5px; font-weight: 600; color: #c0392b; }
+.xhint { font-size: 12px; color: var(--text-secondary); }
+.xhint b { font-weight: 700; }
 
 /* 가중치 누적 막대 — 칸이 넓으면 이름이 막대 안에 들어간다 */
 .xbar { flex: 1 1 auto; display: flex; height: 24px; border-radius: 5px; overflow: hidden; min-width: 0; }

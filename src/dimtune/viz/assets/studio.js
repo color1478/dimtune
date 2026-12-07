@@ -79,6 +79,7 @@ const st = {
   candDesc: true,       // 내림차순?
   cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
   policyOn: false,
+  preview: false,      // 아직 비교 전, PCA 한 장만 띄운 상태인가
   busy: false,
 };
 
@@ -145,7 +146,7 @@ async function boot() {
   st.catalog.openml.forEach((d) => g2.appendChild(new Option(d.name + "  ·  " + d.domain + "  ·  " + d.shape, d.name)));
   sel.append(g1, g2);
   sel.value = "wine";
-  sel.addEventListener("change", () => { st.sessionId = null; updateHints(); });
+  sel.addEventListener("change", () => { st.sessionId = null; updateHints(); preview(); });
   $("csv").addEventListener("change", () => { st.sessionId = null; });
   $("label-col").addEventListener("change", () => { st.sessionId = null; });
 
@@ -169,10 +170,12 @@ async function boot() {
 
   document.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
     st.source = b.dataset.src;
+    st.preview = false;
     document.querySelectorAll("[data-src]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
     $("src-builtin").hidden = st.source !== "builtin";
     $("src-upload").hidden = st.source !== "upload";
     st.sessionId = null;
+    if (st.source === "builtin") preview();
   }));
 
   $("run").addEventListener("click", run);
@@ -234,6 +237,7 @@ async function boot() {
   $("overlay-body").addEventListener("dimtune:select", (e) => showOverlay(e.detail));
 
   updateHints();
+  preview();
 }
 
 /** 입력창 내용과 일치하는 예시 칩을 눌린 상태로 둔다. */
@@ -263,6 +267,34 @@ function updateHints() {
     return sum + Math.min(per, grid);
   }, 0);
   $("run-count").textContent = n ? " · " + n + "개" : "";
+}
+
+/* 첫 화면이 비어 있으면 무엇을 하는 도구인지 알 수 없다. PCA는 파라미터가
+   없고 즉시 끝나므로, 내장 데이터셋을 고른 순간 한 장을 바로 그려 둔다.
+   OpenML은 첫 사용 시 내려받아야 해서 제외하고, 업로드 CSV는 파일이 있어야
+   한다. 실패해도 조용히 지나간다 — 어디까지나 미리보기다. */
+async function preview() {
+  if (st.busy || st.source !== "builtin") return;
+  if (!st.catalog.builtin.includes($("ds-select").value)) return;
+  busy(true, "불러오는 중…");
+  try {
+    await ensureSession();
+    st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
+    st.details = {}; st.detail = null; st.showing = null;
+    st.intentWeights = uniformWeights();
+    st.weights = Object.assign({}, st.intentWeights);
+    renderSliders();
+    const c = await ensureCandidate("pca", (st.catalog.defaults || {}).pca || {});
+    st.preview = true;
+    await showConfig(c, true);
+    renderAll();
+    setMsg("");
+  } catch (e) {
+    st.preview = false;
+    setMsg("");
+  } finally {
+    busy(false);
+  }
 }
 
 /* ---------------------------------------------------------------- the run */
@@ -321,6 +353,7 @@ async function run() {
 
     st.pool = []; st.pred = null; st.trajectory = []; st.sel = [];
     st.details = {}; st.detail = null; st.showing = null;
+    st.preview = false;
     DimTuneViz.clearSelection();
     st.interp = null;
     for (let i = 0; i < configs.length; i++) {
@@ -428,6 +461,16 @@ function queueRender() {
   setTimeout(go, 120);
 }
 
+/** 접힌 상태에서도 지금 기준이 무엇인지 한눈에. */
+function renderWeightSummary() {
+  const ms = st.catalog.metrics;
+  const top = ms.slice().sort((a, b) => (st.weights[b] || 0) - (st.weights[a] || 0))[0];
+  const uniform = ms.every((m) => Math.abs((st.weights[m] || 0) - 1 / ms.length) < 1e-6);
+  $("w-summary").textContent = uniform
+    ? "· 네 지표 같은 비중"
+    : "· " + (MET_SHORT[top] || top) + " " + pct(st.weights[top] || 0);
+}
+
 function renderSliders() {
   $("sliders").innerHTML = st.catalog.metrics.map((m) =>
     '<div class="wrow"><span>' + esc(st.catalog.tokens.metric_labels[m]) + "</span>" +
@@ -445,8 +488,10 @@ function renderSliders() {
     $("sliders").querySelectorAll("[data-o]").forEach((o) => {
       o.textContent = pct(st.weights[o.dataset.o]);
     });
+    renderWeightSummary();
     rescore();
   };
+  renderWeightSummary();
 }
 
 function buildExpertParams() {
@@ -588,6 +633,17 @@ function renderExplain() {
     '<i style="width:' + (100 * x.w).toFixed(1) + "%;background:" + x.color + '" title="' +
     esc(x.label) + " " + pct(x.w) + '"><span>' + esc(x.label) + " " + pct(x.w) +
     "</span></i>").join("") + "</div>";
+  /* 후보가 하나뿐인 미리보기에서는 축이 의미가 없다 — 안내로 대신한다. */
+  if (st.pool.length < 2) {
+    el.innerHTML =
+      '<div class="xrow"><span class="xlab">기준</span>' + wbar + "</div>" +
+      '<div class="xrow"><span class="xlab">점수</span>' +
+        '<span class="xval"><b>' + f3(cur.reward) + "</b></span>" +
+        '<span class="xhint">PCA 미리보기 — <b>보기</b>를 누르면 여러 설정을 비교합니다</span>' +
+      "</div>";
+    return;
+  }
+
   /* --- 2줄: 후보 사이에서의 위치. 점수 축 위에 모든 후보를 눈금으로 깔고 현재를 강조. */
   const rs = st.pool.map((c) => c.reward);
   let lo = Math.min(...rs), hi = Math.max(...rs);
@@ -948,7 +1004,7 @@ function renderTraj() {
 /** 담은 설정 개수 — 비교 오버레이로 들어가는 입구. */
 function renderCmpButton() {
   const b = $("cmp-open");
-  b.hidden = !st.pool.length;
+  b.hidden = !st.pool.length || st.preview;
   b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";
 }
 
