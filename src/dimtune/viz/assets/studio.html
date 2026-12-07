@@ -19,10 +19,8 @@
   <div class="col leftcol">
 
     <section class="panel" id="panelA">
-      <h2 class="ph">분석 설정</h2>
-
       <div class="step">
-        <div class="lbl"><i class="sno">1</i>데이터</div>
+        <div class="lbl"><i class="sno">1</i>어떤 데이터를 볼까요</div>
         <div class="controls" role="group" aria-label="데이터 소스">
           <button class="seg" data-src="builtin" aria-pressed="true">준비된 데이터셋</button>
           <button class="seg" data-src="upload" aria-pressed="false">내 CSV</button>
@@ -37,36 +35,12 @@
       </div>
 
       <div class="step">
-        <div class="lbl"><i class="sno">2</i>무엇을 보고 싶은지</div>
+        <div class="lbl"><i class="sno">2</i>무엇이 궁금한가요</div>
         <div class="chips" id="intent-examples"></div>
         <input type="text" id="intent" placeholder="직접 입력: 군집이 잘 보이게 해줘">
-        <details id="w-details">
-          <summary>지표 가중치 직접 조절</summary>
-          <div id="sliders"></div>
-          <button class="link" id="reset-w">문장에서 다시 계산</button>
-        </details>
       </div>
 
-      <div class="step">
-        <div class="lbl"><i class="sno">3</i>비교할 기법</div>
-        <div class="checks" id="method-checks"></div>
-        <div class="row2">
-          <label class="inline">기법당
-            <select id="per-method">
-              <option value="2">2개</option>
-              <option value="4" selected>4개</option>
-              <option value="6">6개</option>
-              <option value="8">8개</option>
-            </select>
-          </label>
-          <label class="inline" id="policy-wrap" hidden>
-            <input type="checkbox" id="use-policy" checked>
-            <span><b>RL 예측</b></span>
-          </label>
-        </div>
-      </div>
-
-      <button class="primary" id="run"><span id="run-label">분석 실행</span><span id="run-count"></span></button>
+      <button class="primary" id="run"><span id="run-label">보기</span><span id="run-count"></span></button>
       <div class="runstatus">
         <div class="progress" id="progress" hidden>
           <div class="bar"><i id="bar-fill"></i></div>
@@ -76,19 +50,48 @@
       </div>
     </section>
 
-    <section class="panel locked" id="panelC">
-      <h2 class="ph"><i class="sno">4</i>결과 좁히기
-        <button class="link ph-act" id="c-reset" hidden>필터 해제</button>
-      </h2>
-      <div id="c-axes"><p class="hint">분석을 실행하면 지표별 분포가 나옵니다</p></div>
-    </section>
+    <section class="panel" id="panelAdv">
+      <details id="adv">
+        <summary>고급 설정</summary>
 
-    <section class="panel locked" id="panelE">
-      <details id="expert">
-        <summary><i class="sno">5</i>설정 직접 추가</summary>
-        <label class="inline">기법 <select id="ex-method"></select></label>
-        <div id="ex-params"></div>
-        <button class="secondary" id="ex-run">평가해서 후보에 추가</button>
+        <div class="advsec">
+          <div class="lbl">비교할 기법</div>
+          <div class="checks" id="method-checks"></div>
+          <div class="row2">
+            <label class="inline">기법당
+              <select id="per-method">
+                <option value="2">2개</option>
+                <option value="4" selected>4개</option>
+                <option value="6">6개</option>
+                <option value="8">8개</option>
+              </select>
+            </label>
+            <label class="inline" id="policy-wrap" hidden>
+              <input type="checkbox" id="use-policy" checked>
+              <span><b>RL 예측</b></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="advsec">
+          <div class="lbl">지표 가중치 직접 조절</div>
+          <div id="sliders"></div>
+          <button class="link" id="reset-w">문장에서 다시 계산</button>
+        </div>
+
+        <div class="advsec" id="advC">
+          <div class="lbl">후보 좁히기
+            <button class="link ph-act" id="c-reset" hidden>해제</button>
+          </div>
+          <div id="c-axes"><p class="hint">실행 후 지표 분포에서 드래그</p></div>
+        </div>
+
+        <div class="advsec" id="advE">
+          <div class="lbl">설정 직접 추가</div>
+          <label class="inline">기법 <select id="ex-method"></select></label>
+          <div id="ex-params"></div>
+          <button class="secondary" id="ex-run">평가해서 후보에 추가</button>
+        </div>
       </details>
     </section>
   </div>
@@ -136,6 +139,7 @@
       <div class="strip" id="strip" hidden>
         <div class="strip-head">
           <span class="strip-title">후보 설정</span>
+          <button class="link" id="cmp-open" hidden>설정 비교</button>
           <span class="b-legend" id="b-legend"></span>
         </div>
         <div id="thumbs"></div>
@@ -146,22 +150,22 @@
 
   <aside class="col rightcol" id="panelD">
     <section class="panel">
-      <h2 class="ph">로컬 탐색</h2>
+      <h2 class="ph">이 데이터 읽기</h2>
 
-      <h3 class="sh">결과 해석
+      <h3 class="sh">지금 보는 그림 요약
         <button class="link ph-act" id="interp-run" disabled>해석 만들기</button></h3>
       <div id="interp"><p class="hint">분석 후 지금 보는 그림을 문장으로 정리합니다</p></div>
 
-      <h3 class="sh">결과 상세
-        <button class="link ph-act" id="d1-clear" hidden>비우기</button></h3>
-      <div id="d1"><p class="hint">후보에서 ＋담기</p></div>
+      <h3 class="sh">덩어리별 성격</h3>
+      <div id="dprofile"><p class="hint">분석을 실행하면 나옵니다</p></div>
 
-      <h3 class="sh">설정 매트릭스</h3>
-      <div id="d2"></div>
+      <h3 class="sh">변수 분포
+        <select id="feat-pick" class="sh-sel" aria-label="변수"></select></h3>
+      <div id="dhist"></div>
 
-      <h3 class="sh">파라미터 분포
-        <select id="d3-param" class="sh-sel" aria-label="파라미터"></select></h3>
-      <div id="d3"></div>
+      <h3 class="sh">변수 간 관계
+        <button class="link ph-act" id="corr-open" hidden>상관 히트맵</button></h3>
+      <div id="dcorr"></div>
     </section>
   </aside>
 

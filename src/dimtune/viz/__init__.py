@@ -3,6 +3,8 @@ from .explain import (
     core_score,
     describe_dataset,
     explain_clusters,
+    feature_profile,
+    feature_relations,
     find_clusters,
     neighborhood_preservation,
 )

@@ -63,6 +63,8 @@ const st = {
   filters: {},          // axis key -> [lo, hi] or undefined
   details: {},          // keyOf -> /api/explain result (memoized per session run)
   view: "main",         // which figure is on screen: main | core
+  featName: null,       // 변수 분포에서 보고 있는 변수
+  cmpParam: null,       // 설정 비교 오버레이의 파라미터 선택
   policyOn: false,
   busy: false,
 };
@@ -97,7 +99,7 @@ function busy(on, label) {
   st.busy = on;
   $("run").disabled = on;
   $("ex-run").disabled = on;
-  $("run-label").textContent = on ? (label || "실행 중…") : "분석 실행";
+  $("run-label").textContent = on ? (label || "보는 중…") : "보기";
   $("run-count").hidden = on;
 }
 
@@ -231,13 +233,10 @@ async function boot() {
   /* C */
   $("c-reset").addEventListener("click", () => { st.filters = {}; renderAll(); });
 
-  /* D */
-  $("d1-clear").addEventListener("click", () => { st.sel = []; renderD(); renderStrip(); });
-  const pset = new Set();
-  Object.values(st.catalog.search_space).forEach((sp) => Object.keys(sp).forEach((k) => pset.add(k)));
-  $("d3-param").innerHTML = Array.from(pset).map((p) =>
-    '<option value="' + p + '">' + p + "</option>").join("");
-  $("d3-param").addEventListener("change", renderD3);
+  /* 데이터 패널 */
+  $("feat-pick").addEventListener("change", () => { st.featName = $("feat-pick").value; renderHist(); });
+  $("corr-open").addEventListener("click", showCorrOverlay);
+  $("cmp-open").addEventListener("click", showCompareOverlay);
 
   /* overlay */
   $("overlay-close").addEventListener("click", () => { $("overlay").hidden = true; });
@@ -287,7 +286,7 @@ async function ensureSession() {
   const res = await api("/api/session", fd, true);
   st.sessionId = res.session_id;
   st.dataset = res.dataset;
-  $("panelE").classList.remove("locked");
+  $("advE").classList.remove("locked");
 }
 
 /** Evaluate a config if it isn't already in the pool; returns the pool entry. */
@@ -553,6 +552,7 @@ function renderCenter() {
   renderStrip();
   renderTraj();
   renderLegend();
+  renderCmpButton();
 }
 
 /** 보기에 따라 바뀌는 그림 설명. */
@@ -825,6 +825,8 @@ function renderStrip() {
       "<small>" + esc(PT(c.params)) + "</small></div></div>";
   }).join("");
 
+  renderCmpButton();
+
   host.querySelectorAll(".scell").forEach((cell) => {
     const c = findCand(cell.dataset.k);
     if (c && c.thumb) drawThumb(cell.querySelector("canvas"), c.thumb, thumbPalette(c));
@@ -857,6 +859,13 @@ function renderTraj() {
   el.querySelectorAll(".tstep").forEach((btn) => {
     btn.addEventListener("click", () => showConfig(st.trajectory[+btn.dataset.i]));
   });
+}
+
+/** 담은 설정 개수를 스트립 머리에 — 비교 오버레이로 들어가는 입구. */
+function renderCmpButton() {
+  const b = $("cmp-open");
+  b.hidden = !st.pool.length;
+  b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";
 }
 
 function renderLegend() {
@@ -894,8 +903,8 @@ function drawThumb(cv, thumb, colors) {
 function toggleSelect(key) {
   const i = st.sel.indexOf(key);
   if (i >= 0) st.sel.splice(i, 1); else st.sel.unshift(key);
-  renderD();
   renderStrip();
+  renderCompareBody();
 }
 
 /* ========================================================= 설정 평가 패널 */
@@ -1025,15 +1034,198 @@ function drawHist(svg, el, key, vals) {
   plot.addEventListener("pointercancel", () => { startX = null; band.style.display = "none"; });
 }
 
-/* ======================================================== 로컬 탐색 패널 */
+/* ===================================================== 데이터 패널 (우측) */
 function renderD() {
-  renderD1();
-  renderD2();
-  renderD3();
+  renderProfile();
+  renderHist();
+  renderCorr();
 }
 
 function selConfigs() {
   return st.sel.map(findCand).filter(Boolean);
+}
+
+/* ---- 덩어리별 성격: 이 덩어리를 만든 변수가 무엇인지 ------------------- */
+function renderProfile() {
+  const host = $("dprofile");
+  const cl = st.detail && st.detail.clusters;
+  if (!cl || !cl.length) {
+    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    return;
+  }
+  const T = st.catalog.tokens;
+  const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
+
+  host.innerHTML = cl.map((c) => {
+    const feats = c.top_features.slice(0, 3).map((f) =>
+      '<span class="fchip' + (f.effect >= 0 ? " up" : " dn") + '">' + esc(f.name) +
+      (f.effect >= 0 ? " 높음" : " 낮음") + "</span>").join("");
+    const lab = c.dominant_label != null
+      ? ' · 주로 <b>' + esc(String(c.dominant_label)) + "</b> (" + pct(c.purity) + ")" : "";
+    return '<div class="cprow" data-c="' + c.id + '">' +
+      '<div class="cp-head"><span class="dot" style="background:' + color(c.id) + '"></span>' +
+      "<b>C" + c.id + "</b><span class=\"cp-n\">" + c.size.toLocaleString() + "개 · " +
+      pct(c.share) + "</span></div>" +
+      '<div class="cp-lab">' + (lab ? lab.replace(/^ · /, "") : "레이블 없음") + "</div>" +
+      '<div class="fchips">' + feats + "</div></div>";
+  }).join("");
+}
+
+/* ---- 변수 분포: 고른 변수 하나를 덩어리별로 겹쳐 그린다 ---------------- */
+function renderHist() {
+  const host = $("dhist"), pick = $("feat-pick");
+  const F = st.detail && st.detail.features;
+  if (!F || !F.features.length) {
+    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    pick.innerHTML = "";
+    return;
+  }
+  /* 선택은 설정을 바꿔도 유지한다 — 같은 변수를 여러 그림에서 보는 게 핵심 */
+  const names = F.features.map((f) => f.name);
+  if (pick.dataset.filled !== names.join("|")) {
+    const prev = st.featName;
+    pick.innerHTML = F.features.map((f) =>
+      '<option value="' + esc(f.name) + '">' + esc(f.name) + "</option>").join("");
+    pick.dataset.filled = names.join("|");
+    pick.value = names.includes(prev) ? prev : names[0];
+  }
+  st.featName = pick.value;
+  const f = F.features.find((x) => x.name === st.featName) || F.features[0];
+
+  const T = st.catalog.tokens;
+  const color = (i) => (i >= 0 && i < T.categorical.length ? T.categorical[i] : T.other);
+  const W = 300, H = 92, padL = 4, padR = 4, padT = 6, padB = 16;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const nb = f.hist[0].length;
+  const cmax = Math.max(1, ...f.hist.flat());
+  const bw = pw / nb;
+
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none">';
+  /* 덩어리별로 반투명하게 겹쳐 그린다 — 어디서 갈라지는지가 읽히게 */
+  f.hist.forEach((counts, ci) => {
+    counts.forEach((v, b) => {
+      if (!v) return;
+      const h = ph * v / cmax;
+      svg += '<rect x="' + (padL + b * bw).toFixed(2) + '" y="' + (padT + ph - h).toFixed(2) +
+        '" width="' + Math.max(0.6, bw - 0.6).toFixed(2) + '" height="' + h.toFixed(2) +
+        '" fill="' + color(F.clusters[ci]) + '" opacity="0.55"/>';
+    });
+  });
+  /* 덩어리 평균 눈금 */
+  f.cluster_means.forEach((mv, ci) => {
+    const x = padL + pw * (mv - f.lo) / ((f.hi - f.lo) || 1);
+    svg += '<line x1="' + x.toFixed(2) + '" y1="' + padT + '" x2="' + x.toFixed(2) +
+      '" y2="' + (padT + ph) + '" stroke="' + color(F.clusters[ci]) +
+      '" stroke-width="1.5" stroke-dasharray="3 2"/>';
+  });
+  svg += '<line x1="' + padL + '" y1="' + (padT + ph) + '" x2="' + (W - padR) + '" y2="' +
+    (padT + ph) + '" stroke="var(--axis)" stroke-width="1"/>';
+  [[padL, f.lo, "start"], [W - padR, f.hi, "end"]].forEach(([x, v, anc]) => {
+    svg += '<text x="' + x + '" y="' + (H - 4) + '" font-size="9" text-anchor="' + anc +
+      '" fill="var(--text-muted)">' + f2(v) + "</text>";
+  });
+  svg += "</svg>";
+
+  const means = f.cluster_means.map((mv, ci) =>
+    '<span><i class="dot" style="background:' + color(F.clusters[ci]) + '"></i>C' +
+    F.clusters[ci] + " " + f2(mv) + "</span>").join("");
+  host.innerHTML = svg + '<div class="hlegend">' + means + "</div>" +
+    '<p class="dtnote">점선 = 덩어리 평균 · 값은 표준화 기준</p>';
+}
+
+/* ---- 변수 간 관계: 가장 센 쌍 + 히트맵 --------------------------------- */
+function renderCorr() {
+  const host = $("dcorr");
+  const R = st.detail && st.detail.relations;
+  $("corr-open").hidden = !(R && R.m.length);
+  if (!R || !R.pairs.length) {
+    host.innerHTML = '<p class="hint">분석을 실행하면 나옵니다</p>';
+    return;
+  }
+  host.innerHTML = '<table class="crtable"><tbody>' + R.pairs.slice(0, 6).map((pr) => {
+    const w = Math.abs(pr.r);
+    const col = pr.r >= 0 ? "var(--diverging-high)" : "var(--diverging-low)";
+    return "<tr><td class=\"cr-n\" title=\"" + esc(pr.a + " ~ " + pr.b) + '">' +
+      esc(pr.a) + ' <span class="cr-t">~</span> ' + esc(pr.b) + "</td>" +
+      '<td class="num"><span class="nv">' + (pr.r >= 0 ? "+" : "−") + f2(Math.abs(pr.r)) +
+      '</span><span class="nb"><i style="width:' + (100 * w).toFixed(0) + "%;background:" +
+      col + '"></i></span></td></tr>';
+  }).join("") + "</tbody></table>" +
+    '<p class="dtnote">+ 같이 커짐 · − 반대로 움직임</p>';
+}
+
+/** 담아 둔 설정끼리의 비교 — 표 · 공유 파라미터 · 값 분포. */
+function showCompareOverlay() {
+  const pset = new Set();
+  Object.values(st.catalog.search_space).forEach((sp) => Object.keys(sp).forEach((k) => pset.add(k)));
+  const params = Array.from(pset);
+  const cur = st.cmpParam && params.includes(st.cmpParam) ? st.cmpParam : params[0];
+  st.cmpParam = cur;
+
+  $("overlay-title").textContent = "담은 설정 비교";
+  $("overlay-sub").textContent = st.sel.length + "개 담김 · 후보 " + st.pool.length + "개 기준";
+  $("overlay").hidden = false;
+  $("overlay-body").innerHTML =
+    '<section><h2>설정별 점수</h2><div class="card" id="ov-d1"></div></section>' +
+    '<section><h2>공유하는 설정 값</h2>' +
+    '<p class="lede">같은 줄에 점이 이어져 있으면 그 값을 함께 쓰는 설정들입니다.</p>' +
+    '<div class="card" id="ov-d2"></div></section>' +
+    '<section><h2>파라미터 값 분포</h2>' +
+    '<div class="controls"><label class="inline">파라미터 <select id="ov-d3p">' +
+    params.map((k) => '<option value="' + esc(k) + '"' + (k === cur ? " selected" : "") +
+      ">" + esc(k) + "</option>").join("") + "</select></label></div>" +
+    '<div class="card" id="ov-d3"></div></section>';
+  $("overlay-body").scrollTop = 0;
+  $("ov-d3p").addEventListener("change", (e) => {
+    st.cmpParam = e.target.value;
+    renderD3($("ov-d3"), st.cmpParam);
+  });
+  renderCompareBody();
+}
+
+function renderCompareBody() {
+  if (!$("ov-d1")) return;
+  renderD1($("ov-d1"));
+  renderD2($("ov-d2"));
+  renderD3($("ov-d3"), st.cmpParam);
+  $("overlay-sub").textContent = st.sel.length + "개 담김 · 후보 " + st.pool.length + "개 기준";
+}
+
+/** 상관 히트맵 — 자리를 많이 먹으므로 오버레이로 띄운다. */
+function showCorrOverlay() {
+  const R = st.detail && st.detail.relations;
+  if (!R || !R.m.length) return;
+  const n = R.names.length;
+  const longest = Math.max(...R.names.map((x) => x.length));
+  const lab = Math.min(230, Math.max(90, 6.0 * longest + 12));
+  const cell = 28, W = lab + n * cell + 8, H = lab + n * cell + 8;
+  const col = (v) => {
+    const t = Math.min(1, Math.abs(v));
+    return v >= 0 ? "rgba(227,73,72," + (0.08 + 0.82 * t).toFixed(2) + ")"
+                  : "rgba(42,120,214," + (0.08 + 0.82 * t).toFixed(2) + ")";
+  };
+  let g = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" style="max-width:' +
+    Math.max(W, 720) + 'px">';
+  R.names.forEach((nm, i) => {
+    g += '<text x="' + (lab - 5) + '" y="' + (lab + i * cell + cell / 2 + 3.5) +
+      '" font-size="10" text-anchor="end" fill="var(--text-secondary)">' + esc(nm) + "</text>";
+    g += '<text transform="translate(' + (lab + i * cell + cell / 2 + 3.5) + "," + (lab - 5) +
+      ') rotate(-90)" font-size="10" text-anchor="start" fill="var(--text-secondary)">' +
+      esc(nm) + "</text>";
+  });
+  R.m.forEach((row, i) => row.forEach((v, j) => {
+    g += '<rect x="' + (lab + j * cell) + '" y="' + (lab + i * cell) + '" width="' + (cell - 1) +
+      '" height="' + (cell - 1) + '" fill="' + col(v) + '"><title>' +
+      esc(R.names[i] + " ~ " + R.names[j]) + ": " + v + "</title></rect>";
+  }));
+  g += "</svg>";
+
+  $("overlay-title").textContent = "변수 간 상관";
+  $("overlay-sub").textContent = "빨강 = 같이 커짐 · 파랑 = 반대로 움직임 · 덩어리를 가르는 변수 " +
+    R.names.length + "개";
+  $("overlay").hidden = false;
+  $("overlay-body").innerHTML = '<div class="corrwrap">' + g + "</div>";
+  $("overlay-body").scrollTop = 0;
 }
 
 /* 지표 열의 짧은 머리글 — 356px 레일에서 한 줄에 들어가야 한다. */
@@ -1067,12 +1259,10 @@ function barCell(v, sc, color, digits) {
     '"></i></span></td>';
 }
 
-function renderD1() {
-  const host = $("d1");
+function renderD1(host) {
   const cs = selConfigs();
-  $("d1-clear").hidden = !cs.length;
   if (!cs.length) {
-    host.innerHTML = '<p class="hint">후보에서 ＋담기</p>';
+    host.innerHTML = '<p class="hint">후보 썸네일의 ＋담기로 설정을 모으세요</p>';
     return;
   }
   const T = st.catalog.tokens;
@@ -1122,12 +1312,12 @@ function renderD1() {
     row.querySelector('[data-act="show"]').addEventListener("click", () => showConfig(c));
     row.querySelector('[data-act="detail"]').addEventListener("click", () => showOverlay(c));
     row.querySelector('[data-act="drop"]').addEventListener("click", () => toggleSelect(keyOf(c)));
+    row.querySelector('[data-act="show"]').addEventListener("click", () => { $("overlay").hidden = true; });
   });
 }
 
 /* 담은 설정들이 공유하는 (기법·파라미터 값) 토큰. */
-function renderD2() {
-  const host = $("d2");
+function renderD2(host) {
   const cs = selConfigs();
   if (cs.length < 2) {
     host.innerHTML = '<p class="hint">2개 이상 담으면 표시</p>';
@@ -1179,10 +1369,8 @@ function renderD2() {
 }
 
 /* 필터를 통과한 후보들에서 한 파라미터의 분포. */
-function renderD3() {
-  const host = $("d3");
+function renderD3(host, pname) {
   if (!st.pool.length) { host.innerHTML = '<p class="hint">실행 후 표시</p>'; return; }
-  const pname = $("d3-param").value;
   const grid = [];
   Object.entries(st.catalog.search_space).forEach(([m, sp]) => {
     if (sp[pname]) sp[pname].forEach((v) => { if (!grid.includes(v)) grid.push(v); });
@@ -1252,8 +1440,8 @@ async function showOverlay(cfg) {
 /* ---------------------------------------------------------------- render */
 function renderAll() {
   const ready = st.pool.length > 0;
-  $("panelC").classList.toggle("locked", !ready);
-  $("panelE").classList.toggle("locked", !st.sessionId);
+  $("advC").classList.toggle("locked", !ready);
+  $("advE").classList.toggle("locked", !st.sessionId);
   renderCenter();
   renderC();
   renderD();

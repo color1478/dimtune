@@ -280,6 +280,114 @@ def _pylabel(v) -> object:
 # ---------------------------------------------------------------------------
 # Dataset-level analysis panel
 # ---------------------------------------------------------------------------
+def feature_profile(
+    X: np.ndarray,
+    clusters: np.ndarray,
+    feature_names: Optional[Sequence[str]] = None,
+    top: int = 24,
+    bins: int = 22,
+) -> dict:
+    """Per-variable distributions, split by the blobs on screen.
+
+    `sep` ranks variables by how far apart the cluster means sit (in pooled
+    standard deviations): the variables that actually separate what the user
+    is looking at come first, so a 1,700-column dataset still opens on
+    something worth reading. Histograms are shipped only for those `top`
+    variables — one array per cluster over a shared bin edge, so the panel can
+    overlay them without a second round trip.
+    """
+    n, d = X.shape
+    names = list(feature_names) if feature_names is not None else [f"f{j}" for j in range(d)]
+    if len(names) != d:
+        names = [f"f{j}" for j in range(d)]
+
+    clusters = np.asarray(clusters, dtype=int)
+    ks = sorted(set(int(c) for c in clusters))
+    masks = [clusters == k for k in ks]
+
+    sd = X.std(axis=0)
+    sd_safe = np.where(sd > 1e-9, sd, 1.0)
+    if len(ks) > 1:
+        means = np.vstack([X[m].mean(axis=0) for m in masks])     # (k, d)
+        sep = (means.max(axis=0) - means.min(axis=0)) / sd_safe
+    else:
+        sep = np.zeros(d)
+
+    order = np.argsort(-sep)[:min(top, d)]
+
+    feats = []
+    for j in order:
+        col = X[:, j]
+        lo, hi = float(col.min()), float(col.max())
+        if hi - lo < 1e-9:
+            hi = lo + 1.0
+        edges = np.linspace(lo, hi, bins + 1)
+        per_cluster = [np.histogram(col[m], bins=edges)[0].tolist() for m in masks]
+        feats.append({
+            "name": names[j],
+            "sep": round(float(sep[j]), 3),
+            "mean": round(float(col.mean()), 3),
+            "std": round(float(col.std()), 3),
+            "lo": round(lo, 3),
+            "hi": round(hi, 3),
+            "cluster_means": [round(float(col[m].mean()), 3) for m in masks],
+            "hist": per_cluster,
+        })
+    return {"clusters": ks, "bins": bins, "features": feats}
+
+
+def feature_relations(
+    X: np.ndarray,
+    clusters: np.ndarray,
+    feature_names: Optional[Sequence[str]] = None,
+    top: int = 16,
+    pairs: int = 8,
+) -> dict:
+    """Pearson correlation among the variables that separate the blobs.
+
+    Correlating all d columns is O(n*d^2) and unreadable past a dozen rows, so
+    the matrix is restricted to the same `sep`-ranked shortlist the
+    distribution panel uses. `pairs` lists the strongest off-diagonal links.
+    """
+    n, d = X.shape
+    names = list(feature_names) if feature_names is not None else [f"f{j}" for j in range(d)]
+    if len(names) != d:
+        names = [f"f{j}" for j in range(d)]
+
+    clusters = np.asarray(clusters, dtype=int)
+    ks = sorted(set(int(c) for c in clusters))
+    sd = X.std(axis=0)
+    sd_safe = np.where(sd > 1e-9, sd, 1.0)
+    if len(ks) > 1:
+        means = np.vstack([X[clusters == k].mean(axis=0) for k in ks])
+        sep = (means.max(axis=0) - means.min(axis=0)) / sd_safe
+    else:
+        sep = sd.copy()
+    order = np.argsort(-sep)[:min(top, d)]
+
+    sub = X[:, order]
+    keep = sub.std(axis=0) > 1e-9          # constant columns make corrcoef nan
+    order, sub = order[keep], sub[:, keep]
+    if sub.shape[1] < 2:
+        return {"names": [names[j] for j in order], "m": [], "pairs": []}
+
+    m = np.corrcoef(sub, rowvar=False)
+    m = np.nan_to_num(m, nan=0.0)
+
+    best = []
+    for a in range(len(order)):
+        for b in range(a + 1, len(order)):
+            best.append((abs(float(m[a, b])), a, b))
+    best.sort(reverse=True)
+
+    return {
+        "names": [names[j] for j in order],
+        "m": [[round(float(v), 3) for v in row] for row in m],
+        "pairs": [{"a": names[order[a]], "b": names[order[b]], "r": round(float(m[a, b]), 3)}
+                  for _, a, b in best[:pairs]],
+    }
+
+
 def describe_dataset(
     X: np.ndarray, y: Optional[np.ndarray] = None, name: str = "", meta: Optional[dict] = None
 ) -> dict:

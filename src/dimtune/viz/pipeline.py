@@ -23,7 +23,8 @@ from ..dr.methods import DR_METHODS, neighbor_configs
 from ..metrics import weighted_reward
 from ..metrics.quality import METRIC_NAMES
 from ..rl.env import default_params
-from .explain import MAX_CLUSTERS, describe_dataset, explain_clusters
+from .explain import (MAX_CLUSTERS, describe_dataset, explain_clusters,
+                      feature_profile, feature_relations)
 
 Config = tuple[str, dict[str, Any]]
 
@@ -174,6 +175,10 @@ def explain_config(
         "scatter": scatter,
         "clusters": ex["clusters"],
         "clusters_quality": ex["quality"],
+        "features": feature_profile(dataset.X, ex["assignment"],
+                                    dataset.meta.get("feature_names")),
+        "relations": feature_relations(dataset.X, ex["assignment"],
+                                       dataset.meta.get("feature_names")),
         "label_slots": slots,
         "label_other": other,
         "assignment": ex["assignment"],
