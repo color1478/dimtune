@@ -42,6 +42,12 @@
         <input type="text" id="intent" placeholder="직접 입력: 군집이 잘 보이게 해줘">
       </div>
 
+      <div class="step" id="stepW">
+        <div class="lbl"><i class="sno">3</i>점수 기준 <span id="w-summary"></span></div>
+        <div id="sliders"></div>
+        <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
+      </div>
+
       <button class="primary" id="run"><span id="run-label">보기</span><span id="run-count"></span></button>
       <div class="runstatus">
         <div class="progress" id="progress" hidden>
@@ -82,11 +88,6 @@
           <button class="secondary" id="ex-run">평가해서 후보에 추가</button>
         </div>
 
-        <div class="advsec" id="advW">
-          <div class="lbl">점수 기준 <span id="w-summary"></span></div>
-          <div id="sliders"></div>
-          <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
-        </div>
       </details>
     </section>
   </div>

@@ -65,6 +65,7 @@ const st = {
   dataset: null,
   intentText: "",
   weights: {},          // live weights (slider-editable)
+  weightsEdited: false, // 사용자가 직접 조절했는가 — [보기]가 덮어쓰지 않게
   intentWeights: {},    // what the intent sentence produced
   pool: [],             // every evaluated config {method, params, metrics, reward, thumb, q?, visited?}
   showing: null,        // keyOf the config drawn large in B
@@ -162,7 +163,11 @@ async function boot() {
     $("intent").value = e.target.dataset.t;
     syncIntentChips();
   });
-  $("intent").addEventListener("input", syncIntentChips);
+  $("intent").addEventListener("input", () => {
+    /* 새 문장을 쓰면 그 문장이 비중을 다시 제안한다 */
+    st.weightsEdited = false;
+    syncIntentChips();
+  });
 
   $("method-checks").innerHTML = Object.keys(st.catalog.search_space).map((m) =>
     '<label><input type="checkbox" value="' + m + '" checked>' +
@@ -184,6 +189,7 @@ async function boot() {
 
   $("run").addEventListener("click", run);
   $("reset-w").addEventListener("click", () => {
+    st.weightsEdited = false;
     st.weights = Object.assign({}, st.intentWeights);
     renderSliders();
     rescore();
@@ -344,8 +350,12 @@ async function run() {
     st.intentWeights = st.intentText
       ? (await api("/intent", { text: st.intentText })).weights
       : uniformWeights();
-    st.weights = Object.assign({}, st.intentWeights);
-    renderSliders();
+    /* 3단계에서 직접 맞춘 비중이 있으면 그걸로 계산한다. 의도 문장은 비중을
+       '제안'할 뿐이라, 손으로 고친 값을 실행이 되돌리면 안 된다. */
+    if (!st.weightsEdited) {
+      st.weights = Object.assign({}, st.intentWeights);
+      renderSliders();
+    }
 
     const methods = selectedMethods();
     if (!methods.length) throw new Error("비교할 기법을 하나 이상 선택하세요.");
@@ -485,6 +495,7 @@ function renderSliders() {
     let total = Object.values(raw).reduce((a, b) => a + b, 0);
     if (total <= 0) { raw[key] = 1; total = 1; }
     st.catalog.metrics.forEach((m) => { st.weights[m] = raw[m] / total; });
+    st.weightsEdited = true;
     $("sliders").querySelectorAll("[data-o]").forEach((o) => {
       o.textContent = pct(st.weights[o.dataset.o]);
     });
@@ -1022,7 +1033,6 @@ function renderTraj() {
 
 /** 담은 설정 개수 — 비교 오버레이로 들어가는 입구. */
 function renderCmpButton() {
-  $("advW").classList.toggle("locked", !st.pool.length);
   const b = $("cmp-open");
   b.hidden = !st.pool.length;
   b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";

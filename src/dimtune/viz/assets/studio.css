@@ -210,10 +210,11 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .figcap b { color: var(--text-primary); font-weight: 600; }
 
-/* 점수 기준 — 고급 설정 맨 아래. 움직이면 후보 표의 R과 정렬이 바뀐다. */
-#advW > .lbl { gap: 7px; }
-#advW #w-summary { font-weight: 500; color: var(--text-muted); }
-#advW .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
+/* 점수 기준 — 3단계. 여기서 정한 비중으로 [보기]가 다시 계산한다. */
+#stepW #w-summary { font-weight: 500; color: var(--text-muted); font-size: 11.5px; }
+#stepW .wrow { grid-template-columns: minmax(0, 1fr) 1fr 38px; }
+#stepW #sliders { margin-top: 4px; }
+#stepW .link { margin-top: 4px; }
 
 /* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
 .candcol { display: flex; flex-direction: column; overflow: hidden; }
