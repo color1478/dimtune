@@ -9,7 +9,7 @@ html, body { height: 100%; overflow: hidden; }
   font-variant-numeric: tabular-nums;
   display: grid;
   grid-template-columns:
-    minmax(236px, 296px) minmax(440px, 1fr) minmax(280px, 348px) minmax(352px, 452px);
+    minmax(260px, 336px) minmax(440px, 1fr) minmax(280px, 348px) minmax(352px, 452px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "top top top top" "left center right cand";
   height: 100vh;
@@ -210,69 +210,10 @@ button.secondary:disabled { opacity: .45; cursor: progress; }
 }
 .figcap b { color: var(--text-primary); font-weight: 600; }
 
-/* 점수 기준 — 여기를 움직이면 R 열과 정렬이 그 자리에서 바뀐다. */
-.wbox {
-  flex: 0 0 auto; margin-bottom: 8px; padding: 6px 10px 2px;
-  border: 1px solid var(--gridline); border-radius: 7px; background: var(--surface-1);
-}
-.wbox > summary {
-  margin: 0; font-size: 12px; font-weight: 650; color: var(--text-primary);
-  display: flex; align-items: center; gap: 8px;
-}
-.wbox > summary #w-summary { font-weight: 500; color: var(--text-secondary); }
-.wbox[open] { padding-bottom: 8px; }
-.wbox #sliders { margin-top: 6px; }
-.wbox .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
-
-/* 점수 기준 — 여기를 움직이면 R 열과 정렬이 그 자리에서 바뀐다. */
-.wbox {
-  flex: 0 0 auto; margin-bottom: 8px; padding: 6px 10px 2px;
-  border: 1px solid var(--gridline); border-radius: 7px; background: var(--surface-1);
-}
-.wbox > summary {
-  margin: 0; font-size: 12px; font-weight: 650; color: var(--text-primary);
-  display: flex; align-items: center; gap: 8px;
-}
-.wbox > summary #w-summary { font-weight: 500; color: var(--text-secondary); }
-.wbox[open] { padding-bottom: 8px; }
-.wbox #sliders { margin-top: 6px; }
-.wbox .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
-
-/* 추천 설정은 갈아끼우지 않고 옆에 나란히 둔다 — 두 장을 한 화면에서 본다. */
-.figrow { display: flex; align-items: stretch; gap: 12px; flex: 1 1 auto; }
-.figrow > .plotwrap { flex: 1 1 auto; min-width: 0; }
-.recside {
-  flex: 0 0 156px; display: flex; flex-direction: column; align-self: stretch;
-  padding: 8px 10px 10px; border-radius: 8px;
-  background: #fdf3f3; border: 1px solid #f2d3d3;
-}
-.recside[hidden] { display: none; }
-.rs-head {
-  font-size: 11.5px; font-weight: 700; color: #c0392b; letter-spacing: .02em;
-  margin-bottom: 6px;
-}
-/* 그림은 남는 높이를 전부 쓴다 — 옆에 두는 이유가 비교이므로 작으면 소용없다 */
-.rs-fig {
-  flex: 1 1 auto; position: relative; min-height: 110px;
-  background: #fff; border: 1px solid #f2d3d3; border-radius: 5px;
-}
-.rs-fig canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.rs-m { margin-top: 7px; font-size: 12.5px; font-weight: 700; color: var(--text-primary); }
-.rs-p {
-  margin-top: 2px; font-size: 10.5px; line-height: 1.35; color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-.rs-r {
-  margin-top: 5px; font-size: 14px; font-weight: 700; color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-.rs-r small { font-size: 10px; font-weight: 500; color: var(--text-muted); margin-right: 3px; }
-.recside button {
-  margin-top: auto; font: inherit; font-size: 11.5px; font-weight: 650; cursor: pointer;
-  padding: 5px 8px; border-radius: 6px; border: 1px solid #e34948;
-  background: var(--surface-1); color: #e34948;
-}
-
+/* 점수 기준 — 고급 설정 맨 아래. 움직이면 후보 표의 R과 정렬이 바뀐다. */
+#advW > .lbl { gap: 7px; }
+#advW #w-summary { font-weight: 500; color: var(--text-muted); }
+#advW .wrow { grid-template-columns: minmax(0, 1fr) 96px 38px; }
 
 /* ---- 후보 설정 표: 셀 배경이 곧 막대 ---- */
 .candcol { display: flex; flex-direction: column; overflow: hidden; }

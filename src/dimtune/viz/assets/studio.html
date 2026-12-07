@@ -81,6 +81,12 @@
           <div id="ex-params"></div>
           <button class="secondary" id="ex-run">평가해서 후보에 추가</button>
         </div>
+
+        <div class="advsec" id="advW">
+          <div class="lbl">점수 기준 <span id="w-summary"></span></div>
+          <div id="sliders"></div>
+          <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
+        </div>
       </details>
     </section>
   </div>
@@ -163,12 +169,6 @@
       <h2 class="ph" id="ph-cand" hidden>후보 설정
         <button class="link ph-act" id="cmp-open" hidden>설정 비교</button>
       </h2>
-      <details class="wbox" id="w-details">
-        <summary>점수 기준 <span id="w-summary"></span></summary>
-        <div id="sliders"></div>
-        <button class="link" id="reset-w">의도 문장에서 다시 계산</button>
-      </details>
-
       <div id="thumbs"></div>
       <div id="traj" hidden></div>
 

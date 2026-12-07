@@ -1022,7 +1022,7 @@ function renderTraj() {
 
 /** 담은 설정 개수 — 비교 오버레이로 들어가는 입구. */
 function renderCmpButton() {
-  $("w-details").hidden = !st.pool.length;
+  $("advW").classList.toggle("locked", !st.pool.length);
   const b = $("cmp-open");
   b.hidden = !st.pool.length;
   b.textContent = st.sel.length ? "담은 설정 비교 · " + st.sel.length + "개" : "설정 비교";
